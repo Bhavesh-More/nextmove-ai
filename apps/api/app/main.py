@@ -59,7 +59,7 @@ def create_app(
             app.state.session_factory, app.state.search, app.state.preferences
         )
         chat_model: Any = llm or GroqClient(
-            api_key=settings.groq_api_key,
+            api_keys=settings.all_groq_keys,
             base_url=settings.groq_base_url,
             model=settings.groq_model,
             reasoning_effort=settings.groq_reasoning_effort,
@@ -91,7 +91,7 @@ def create_app(
         except Exception:
             # The API must still boot (and report not-ready) when Postgres is down.
             logging.getLogger("nextmove").exception("agent checkpointer unavailable; agent endpoints disabled")
-        llm_configured = llm is not None or bool(settings.groq_api_key)
+        llm_configured = llm is not None or bool(settings.all_groq_keys)
         app.state.evaluation_service = EvaluationService(
             app.state.session_factory,
             EvaluationRunner(

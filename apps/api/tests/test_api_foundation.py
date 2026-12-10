@@ -125,3 +125,17 @@ async def test_openapi_served(client):
     r = await client.get("/openapi.json")
     assert r.status_code == 200
     assert "/health/live" in r.json()["paths"]
+
+
+async def test_llm_health_reports_key_pool_counts_without_secrets(migrated_db) -> None:
+    secret = "gsk_SHOULD_NEVER_APPEAR_1"
+    app = create_app(
+        Settings(database_url=TEST_DB, app_env="test", groq_api_key=secret, groq_api_keys="gsk_two_x,gsk_three_y")
+    )
+    async with app.router.lifespan_context(app):
+        async with make_client(app) as c:
+            r = await c.get("/health/llm")
+    body = r.json()
+    assert r.status_code == 200
+    assert body["configured_keys"] == 3 and body["active_keys"] == 3 and body["cooling_down_keys"] == 0
+    assert secret not in r.text and "gsk_two_x" not in r.text

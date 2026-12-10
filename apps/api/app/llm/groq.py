@@ -13,7 +13,7 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -31,6 +31,7 @@ from app.llm.errors import (
     LLMTimeoutError,
     LLMToolCallError,
 )
+from app.llm.keys import KeyPool, parse_retry_hint
 from app.llm.pricing import estimate_cost_usd
 
 logger = logging.getLogger("nextmove.llm")
@@ -116,7 +117,8 @@ class GroqClient:
     def __init__(
         self,
         *,
-        api_key: str,
+        api_key: str = "",
+        api_keys: Sequence[str] | None = None,
         base_url: str,
         model: str,
         timeout_s: float = 30.0,
@@ -125,17 +127,26 @@ class GroqClient:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         reasoning_effort: str | None = None,
         rate_limit_retries: int | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        # 429s (tokens-per-minute windows) usually clear within seconds, so they get a bigger budget than 5xx.
+        # 429s (quota windows) usually clear within seconds or move to another key, so they get their own budget.
         self._rate_limit_retries = max_retries if rate_limit_retries is None else rate_limit_retries
         self._reasoning_effort = reasoning_effort
-        self._api_key = api_key
+        keys: list[str] = []
+        for k in [api_key, *(api_keys or [])]:
+            if k and k.strip() and k.strip() not in keys:
+                keys.append(k.strip())
+        self._pool = KeyPool(keys, clock)
         self._base_url = base_url.rstrip("/")
         self.model = model
         self._max_retries = max_retries
         self._sleep = sleep
         self._http = httpx.AsyncClient(timeout=timeout_s, transport=transport)
         self.usage = UsageTotals()
+
+    def key_status(self) -> list[dict[str, Any]]:
+        """Per-key state (active / cooldown / rejected) for observability. Never contains key material."""
+        return self._pool.status()
 
     def __repr__(self) -> str:
         return f"GroqClient(model={self.model!r}, base_url={self._base_url!r})"
@@ -217,12 +228,28 @@ class GroqClient:
 
     # ------------------------------------------------------------------------------------------
     async def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
-        if not self._api_key:
+        if len(self._pool) == 0:
             raise LLMConfigError("GROQ_API_KEY is not configured")
-        headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
         attempt = 0
         rl_attempt = 0
+        rl_budget = self._rate_limit_retries + (len(self._pool) - 1)  # every key gets a try plus the usual retries
+        last_limit_message = "All configured Groq API keys are rate limited"
+        waits = 0
         while True:
+            picked = self._pool.acquire()
+            if picked is None:
+                wait = self._pool.seconds_until_available()
+                if wait is None:
+                    raise LLMAuthError("All configured Groq API keys were rejected")
+                if wait > MAX_RETRY_AFTER_S:
+                    raise LLMRateLimitError(last_limit_message, wait)
+                waits += 1
+                if waits > rl_budget + 2:  # safety net: waiting must always make progress
+                    raise LLMRateLimitError(last_limit_message, wait)
+                await self._sleep(wait)
+                continue
+            index, key = picked
+            headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
             try:
                 resp = await self._http.post(self._base_url + path, json=body, headers=headers)
             except httpx.TimeoutException as exc:
@@ -250,13 +277,20 @@ class GroqClient:
             message = self._error_message(resp)
             status = resp.status_code
             if status == 429:
-                retry_after = self._retry_after(resp)
-                if retry_after is not None and retry_after > MAX_RETRY_AFTER_S:
-                    raise LLMRateLimitError(message, retry_after)
-                if rl_attempt >= self._rate_limit_retries:
-                    raise LLMRateLimitError(message, retry_after)
-                await self._sleep(retry_after if retry_after is not None else self._backoff(rl_attempt))
+                last_limit_message = message
+                header = self._retry_after(resp)
+                hint = parse_retry_hint(message)
+                cooldown = header if header is not None else hint
+                if cooldown is None:
+                    cooldown = 3600.0 if "per day" in message.lower() else 60.0
+                if rl_attempt >= rl_budget:
+                    raise LLMRateLimitError(message, cooldown)
                 rl_attempt += 1
+                self._pool.mark_limited(index, cooldown)
+                logger.warning(
+                    "Groq key #%d/%d hit a rate/quota limit (cooldown %.0fs); switching to the next available key",
+                    index + 1, len(self._pool), cooldown,
+                )  # fmt: skip
                 continue
             if status in (500, 502, 503, 504):
                 if attempt >= self._max_retries:
@@ -265,7 +299,13 @@ class GroqClient:
                 attempt += 1
                 continue
             if status in (401, 403):
-                raise LLMAuthError(f"Groq rejected the credentials ({status}): {message}")
+                self._pool.mark_invalid(index)
+                logger.error(
+                    "Groq key #%d/%d was rejected (%d); it will not be used again", index + 1, len(self._pool), status
+                )
+                if self._pool.seconds_until_available() is None:
+                    raise LLMAuthError(f"Groq rejected all configured credentials ({status}): {message}")
+                continue
             if status == 404:
                 raise LLMModelUnavailableError(f"Model or endpoint not found: {message}")
             if status == 400 and self._is_tool_failure(resp, message):
@@ -296,7 +336,9 @@ class GroqClient:
             msg = str(resp.json()["error"]["message"])
         except (ValueError, KeyError, TypeError):
             msg = resp.text[:200]
-        return msg.replace(self._api_key, "***") if self._api_key else msg
+        for k in self._pool.all_keys():
+            msg = msg.replace(k, "***")
+        return msg
 
     def _parse(self, data: dict[str, Any], latency_ms: float) -> ChatResult:
         try:

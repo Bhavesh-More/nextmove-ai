@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
 
     groq_api_key: str = ""
+    # Optional extra keys (comma separated) used for automatic rotation when a key hits its quota.
+    groq_api_keys: str = ""
     groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_model: str = "openai/gpt-oss-120b"
     groq_reasoning_effort: str | None = None  # gpt-oss only: low | medium | high (None = provider default)
@@ -39,6 +41,12 @@ class Settings(BaseSettings):
         if self.demo_auth_enabled and self.app_env not in {"development", "test"}:
             raise ValueError("demo auth must be disabled outside development (set DEMO_AUTH_ENABLED=false)")
         return self
+
+    @property
+    def all_groq_keys(self) -> list[str]:
+        from app.llm.keys import collect_keys
+
+        return collect_keys(self.groq_api_key, self.groq_api_keys)
 
     @property
     def cors_origin_list(self) -> list[str]:

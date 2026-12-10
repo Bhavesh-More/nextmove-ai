@@ -49,14 +49,16 @@ class Recorder:
 
 def client(rec: Recorder, **kw) -> tuple[GroqClient, list[float]]:
     sleeps: list[float] = []
+    now = [1000.0]
 
     async def fake_sleep(s: float) -> None:
         sleeps.append(s)
+        now[0] += s  # cooldowns are clock-based, so sleeping must move the clock
 
     c = GroqClient(
         api_key=kw.pop("api_key", KEY), base_url=kw.pop("base_url", BASE),
         model=kw.pop("model", "openai/gpt-oss-120b"), transport=httpx.MockTransport(rec),
-        sleep=fake_sleep, **kw,
+        sleep=fake_sleep, clock=lambda: now[0], **kw,
     )  # fmt: skip
     return c, sleeps
 

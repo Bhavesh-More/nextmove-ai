@@ -42,3 +42,20 @@ async def ready(request: Request) -> JSONResponse:
         status_code=200 if healthy else 503,
         content={"status": "ok" if healthy else "unavailable", "checks": checks},
     )
+
+
+@router.get("/llm")
+async def llm_keys(request: Request) -> dict[str, object]:
+    """Key-pool summary for operators. Counts and timings only; never key material."""
+    llm = request.app.state.llm
+    status_fn = getattr(llm, "key_status", None)
+    status = status_fn() if callable(status_fn) else []
+    usable = [k for k in status if k["state"] == "active"]
+    waits = [k["available_in_s"] for k in status if k["state"] == "cooldown"]
+    return {
+        "configured_keys": len(status),
+        "active_keys": len(usable),
+        "cooling_down_keys": len(waits),
+        "rejected_keys": sum(1 for k in status if k["state"] == "rejected"),
+        "next_key_available_in_s": None if usable or not waits else round(min(waits), 1),
+    }

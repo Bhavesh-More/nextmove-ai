@@ -36,7 +36,7 @@ async def main(
         agent = None
         llm = None
         if include_agent:
-            if not s.groq_api_key:
+            if not s.all_groq_keys:
                 raise SystemExit("GROQ_API_KEY is required for --agent")
             from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
@@ -53,7 +53,7 @@ async def main(
             saver = AsyncPostgresSaver(pool)  # type: ignore[arg-type]
             await saver.setup()
             llm = GroqClient(
-                api_key=s.groq_api_key,
+                api_keys=s.all_groq_keys,
                 base_url=s.groq_base_url,
                 model=model or s.groq_model,
                 reasoning_effort=effort or s.groq_reasoning_effort,

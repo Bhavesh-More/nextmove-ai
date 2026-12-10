@@ -54,7 +54,7 @@ uv run python -c "from app.workers.tasks import ingest_demo_jobs; print(ingest_d
 
 ### Environment variables
 
-See [.env.example](.env.example). Key ones: `DATABASE_URL`, `REDIS_URL`, `GROQ_API_KEY` / `GROQ_BASE_URL` (default `https://api.groq.com/openai/v1`) / `GROQ_MODEL` (default `openai/gpt-oss-120b`), `EMBEDDING_MODEL`, `CROSS_ENCODER_MODEL`, `ENABLE_RERANK`, `CORS_ORIGINS`, `MAX_RESUME_SIZE_MB`, `STORAGE_DIR`, `DEMO_AUTH_ENABLED`. The Groq key is read **only by the Python API**; the web/mobile apps never see it. The API starts without a key; the agent endpoints then answer `503 llm_not_configured`.
+See [.env.example](.env.example). Key ones: `DATABASE_URL`, `REDIS_URL`, `GROQ_API_KEY` (+ optional `GROQ_API_KEYS`, comma-separated, for rotation) / `GROQ_BASE_URL` (default `https://api.groq.com/openai/v1`) / `GROQ_MODEL` (default `openai/gpt-oss-120b`), `EMBEDDING_MODEL`, `CROSS_ENCODER_MODEL`, `ENABLE_RERANK`, `CORS_ORIGINS`, `MAX_RESUME_SIZE_MB`, `STORAGE_DIR`, `DEMO_AUTH_ENABLED`. **Key rotation:** put extra keys in `GROQ_API_KEYS=gsk_b,gsk_c,...` (the primary stays in `GROQ_API_KEY`). The client uses one key until it hits a rate/quota limit (per-minute or daily), then switches to the next available key immediately; a limited key is retried after the cooldown Groq asks for, a rejected key (401/403) is dropped for good. `GET /health/llm` shows counts only (configured / active / cooling down / rejected), never keys. Note that keys from the same Groq organisation share one quota, so rotation only helps with keys from different organisations/accounts. The Groq keys are read **only by the Python API**; the web/mobile apps never see it. The API starts without a key; the agent endpoints then answer `503 llm_not_configured`.
 
 ## Running
 
