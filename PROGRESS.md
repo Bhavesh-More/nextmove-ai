@@ -8,5 +8,6 @@
 - Task 6 done: see plan. Benchmark P@5 kw 0.50 / vec 0.675 / hybrid 0.60. Dev DB seeded+embedded. Test-pollution lessons: shared test DB; migration roundtrip now on scratch DB; indexer takes job_ids.
 - Task 7 done (192 tests). Found+fixed bug: demo user row must commit before other sessions use it.
 - Task 8 done. Groq facts: gpt-oss-120b no parallel tool calls; structured outputs not combinable with tools; avoid logprobs/logit_bias/messages[].name. Decision: LangGraph agent will call own GroqClient adapter (not langchain-groq).
-- Next: Task 9 (LangGraph agent: typed tools, PG checkpointer, threads API, traces, bounded steps).
+- Task 9 done (260 tests). LangGraph tables are library-managed (excluded from alembic drift check). Agent init is non-fatal if PG is down (agent endpoints 503).
+- Next: Task 10 (resume tailoring: evidence-backed draft, before/after, accept/reject, export; register agent tool).
 - Note: host port 8000 is used by an unrelated docker project (bugaboo-api); NextMove API dev port is 8010.

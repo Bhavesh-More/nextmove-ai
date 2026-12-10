@@ -1,15 +1,25 @@
+import logging
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from typing import Any
 
 import redis.asyncio as redis
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
 
-from app.api import health, jobs, preferences, profile, recommendations, resumes
+from app.agents.context import Services
+from app.agents.service import AgentService
+from app.agents.tools import build_registry
+from app.api import agent, health, jobs, preferences, profile, recommendations, resumes, saved
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.middleware import RequestContextMiddleware
 from app.database.session import make_engine, make_session_factory
+from app.llm.base import ChatModel
+from app.llm.groq import GroqClient
 from app.retrieval.embeddings import Embedder, SentenceTransformerEmbedder
 from app.retrieval.rerank import CrossEncoderReranker
 from app.retrieval.search import SearchService
@@ -17,6 +27,7 @@ from app.services.preferences import PreferenceService
 from app.services.queue import ResumeQueue
 from app.services.recommendations import RecommendationService
 from app.services.resume_processor import ResumeProcessor
+from app.services.saved_jobs import SavedJobService
 from app.services.storage import LocalFileStorage
 
 
@@ -25,6 +36,7 @@ def create_app(
     extra_routers: Sequence[APIRouter] = (),
     resume_queue: ResumeQueue | None = None,
     embedder: Embedder | None = None,
+    llm: ChatModel | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -37,16 +49,45 @@ def create_app(
         app.state.embedder = embedder or SentenceTransformerEmbedder(settings.embedding_model)
         reranker = CrossEncoderReranker(settings.cross_encoder_model) if settings.enable_rerank else None
         app.state.search = SearchService(app.state.session_factory, app.state.embedder, reranker)
+        app.state.saved_jobs = SavedJobService(app.state.session_factory)
         app.state.preferences = PreferenceService(app.state.session_factory)
         app.state.recommendations = RecommendationService(
             app.state.session_factory, app.state.search, app.state.preferences
         )
+        app.state.agent_services = Services(
+            app.state.session_factory,
+            app.state.search,
+            app.state.recommendations,
+            app.state.preferences,
+            app.state.saved_jobs,
+        )
+        chat_model: Any = llm or GroqClient(
+            api_key=settings.groq_api_key, base_url=settings.groq_base_url, model=settings.groq_model
+        )
+        app.state.llm = chat_model
+        app.state.agent = None
+        checkpoint_pool = AsyncConnectionPool(
+            settings.database_url.replace("postgresql+asyncpg://", "postgresql://"),
+            min_size=1, max_size=5, open=False,
+            kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+        )  # fmt: skip
+        try:
+            await checkpoint_pool.open(wait=True, timeout=5)
+            checkpointer = AsyncPostgresSaver(checkpoint_pool)  # type: ignore[arg-type]
+            await checkpointer.setup()  # LangGraph owns its checkpoint tables
+            app.state.agent = AgentService(
+                app.state.session_factory, chat_model, build_registry(), app.state.agent_services, checkpointer
+            )
+        except Exception:
+            # The API must still boot (and report not-ready) when Postgres is down.
+            logging.getLogger("nextmove").exception("agent checkpointer unavailable; agent endpoints disabled")
         app.state.resume_queue = resume_queue or _celery_queue()
         app.state.redis = redis.from_url(settings.redis_url, socket_connect_timeout=1)
         try:
             yield
         finally:
             await app.state.redis.aclose()
+            await checkpoint_pool.close()
             await app.state.engine.dispose()
 
     storage = LocalFileStorage(settings.storage_dir)
@@ -70,6 +111,8 @@ def create_app(
     app.include_router(jobs.router, prefix=settings.api_v1_prefix)
     app.include_router(preferences.router, prefix=settings.api_v1_prefix)
     app.include_router(recommendations.router, prefix=settings.api_v1_prefix)
+    app.include_router(saved.router, prefix=settings.api_v1_prefix)
+    app.include_router(agent.router, prefix=settings.api_v1_prefix)
     for router in extra_routers:
         app.include_router(router)
     return app
