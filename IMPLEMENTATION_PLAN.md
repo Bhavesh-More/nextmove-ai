@@ -1,0 +1,46 @@
+# NextMove AI — Implementation Plan
+
+## Environment (Task 0 findings)
+- Repo was empty except `DESIGN.md` and a user `.env` (Groq keys; never read/committed). Not a git repo -> `git init` on `main`; existing global git identity used unchanged.
+- Runtimes: node 22, pnpm 11, uv 0.11 (Python 3.12 pinned for LangGraph/torch compat), Flutter 3.41.5, Docker 29 (daemon up), no local Postgres running -> Postgres+pgvector and Redis via Docker Compose.
+- Design authority: `DESIGN.md` ("Say Briefly": cream #fcfaf5, forest ink #1a3300, yellow highlighter, Bricolage/Inter/Roboto Mono, 6px buttons, 12px cards, flat, no heavy shadows). Tokens centralized in Tailwind v4 `@theme` (web) and `AppTheme` (Flutter).
+
+## Architecture
+Monorepo (pnpm + Turborepo): `apps/web` (Next.js App Router), `apps/mobile` (Flutter), `apps/api` (FastAPI, uv-managed), `packages/api-client` (types generated from OpenAPI), `packages/config`.
+API layers: `api` (routes) -> `services` -> `repositories` -> SQLAlchemy `models`; `schemas` (Pydantic v2); `retrieval`, `ranking`, `agents`, `evaluation`, `workers` (Celery). Groq via adapter in `app/core/llm`; embeddings via local sentence-transformers behind an interface.
+
+## Database plan
+Postgres 16 + pgvector (`pgvector/pgvector:pg16`), Alembic only (no create_all). UUID PKs, created/updated_at. Tables per spec; `job_embeddings.embedding vector(384)` + HNSW index; `jobs.search_tsv` generated tsvector + GIN. JSONB only for flexible metadata. Separate `nextmove_test` DB.
+
+## Agent architecture
+LangGraph state graph: `agent` (Groq tool-calling) <-> `tools` (typed Pydantic tools, user-scoped), bounded steps, PostgreSQL checkpointer, structured preference memory in `career_preferences` (value/source/confidence/explicit flag, explicit > inferred, newest explicit wins). Untrusted text is passed as delimited data, never as instructions.
+
+## API contract plan
+Endpoints per master spec, `/api/v1`, uniform error envelope, request IDs. OpenAPI exported to `packages/api-client` -> TS types (openapi-typescript); Flutter models hand-typed with json_serializable matching the spec.
+
+## Task breakdown / status
+| # | Task | Status |
+|---|------|--------|
+| 0 | Recon + plan | done |
+| 1 | Monorepo foundation | done (monorepo.test.mjs 6/6; web+mobile lint+typecheck green) |
+| 2 | DB + infra (compose, migrations) | pending |
+| 3 | FastAPI foundation | pending |
+| 4 | Profile + resume | pending |
+| 5 | Job ingestion | pending |
+| 6 | Embeddings + hybrid retrieval | pending |
+| 7 | Recommendation scoring | pending |
+| 8 | Groq provider | pending |
+| 9 | LangGraph agent | pending |
+| 10 | Resume tailoring | pending |
+| 11 | Web app | pending |
+| 12 | Flutter app | pending |
+| 13 | Evaluation | pending |
+| 14 | Integration/E2E | pending |
+| 15 | Production review | pending |
+
+## Testing strategy
+TDD per task. Backend: pytest + httpx + pytest-asyncio against real Postgres+pgvector; Groq mocked (respx). Web: Vitest + RTL + Playwright. Flutter: flutter test + analyze. Live Groq smoke test is a separate opt-in command.
+
+## Assumptions
+- Evaluation dataset target 200 pairs is generated from labelled synthetic demo data; any shortfall will be reported honestly.
+- Demo auth is dev-only; backend refuses to start with it enabled outside `APP_ENV=development`.

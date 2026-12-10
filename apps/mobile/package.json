@@ -1,0 +1,12 @@
+{
+  "name": "@nextmove/mobile",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "flutter run",
+    "build": "flutter build apk --debug",
+    "lint": "flutter analyze",
+    "typecheck": "flutter analyze",
+    "test": "flutter test"
+  }
+}

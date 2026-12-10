@@ -1,0 +1,28 @@
+# secrets
+.env
+.env.*
+!.env.example
+# node
+node_modules/
+.next/
+.turbo/
+dist/
+coverage/
+playwright-report/
+test-results/
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+# flutter
+.dart_tool/
+build/
+.flutter-plugins*
+# storage / data
+apps/api/storage/
+*.log
+.DS_Store
+next-env.d.ts

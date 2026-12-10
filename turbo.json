@@ -1,0 +1,11 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalEnv": ["APP_ENV", "NEXT_PUBLIC_API_URL"],
+  "tasks": {
+    "dev": { "cache": false, "persistent": true },
+    "build": { "dependsOn": ["^build"], "outputs": [".next/**", "dist/**", "build/**"] },
+    "lint": {},
+    "test": {},
+    "typecheck": {}
+  }
+}

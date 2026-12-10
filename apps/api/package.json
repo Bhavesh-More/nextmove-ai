@@ -1,0 +1,12 @@
+{
+  "name": "@nextmove/api",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "uv run uvicorn app.main:app --reload --port 8000",
+    "build": "uv build",
+    "lint": "uv run ruff check .",
+    "typecheck": "uv run mypy app",
+    "test": "uv run pytest"
+  }
+}
