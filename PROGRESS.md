@@ -12,5 +12,6 @@
 - Task 10 done (278 tests).
 - Task 13 backend done (300 tests). Measured on dev DB: nDCG@10 keyword 0.76 vector 0.79 hybrid 0.84 recommender 0.90 (recommender advantage partly circular).
 - Task 11 done (web: 91 tests, build ok). Backend now also returns match_score on /jobs list. api-client types generated via `pnpm --filter @nextmove/api-client generate`.
-- Next: browser-verify web against live API (Playwright, Task 14 partial), then Task 12 Flutter, then 14, 15.
+- Web verified in a REAL browser: scripts/e2e.sh (Postgres+Redis+API+Celery worker+next start+Playwright) = 23/23 passing (8 journeys + 15 responsive checks at desktop and Pixel 7). Groq key blanked in that run (no LLM spend). Port 3000 on this machine is taken by an unrelated docker project -> use WEB_PORT=3010.
+- Next: Task 12 (Flutter), then 14 (remaining integration), 15 (production review + docs).
 - Note: host port 8000 is used by an unrelated docker project (bugaboo-api); NextMove API dev port is 8010.

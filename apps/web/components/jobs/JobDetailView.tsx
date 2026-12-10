@@ -12,6 +12,13 @@ import { jobsApi, resumesApi } from "@/services";
 import { EMPLOYMENT_LABEL } from "./JobCard";
 import { MatchBreakdown } from "./MatchBreakdown";
 
+function experienceLabel(min: number | null | undefined, max: number | null | undefined): string {
+  const lo = min ?? 0;
+  if (lo === 0 && max === 0) return "Entry level (no prior experience required)";
+  if (max == null) return `${lo}+ years`;
+  return lo === max ? `${lo} years` : `${lo}–${max} years`;
+}
+
 export function JobDetailView({ jobId }: { jobId: string }) {
   const router = useRouter();
   const job = useQuery(() => jobsApi.get(jobId), [jobId]);
@@ -79,7 +86,7 @@ export function JobDetailView({ jobId }: { jobId: string }) {
             </>
           )}
           {(j.experience_min_years != null || j.experience_max_years != null) && (
-            <p className="mt-4 text-body-sm">Experience: {j.experience_min_years ?? 0}–{j.experience_max_years ?? "+"} years</p>
+            <p className="mt-4 text-body-sm">Experience: {experienceLabel(j.experience_min_years, j.experience_max_years)}</p>
           )}
         </section>
 

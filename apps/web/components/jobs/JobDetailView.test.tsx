@@ -40,6 +40,15 @@ describe("JobDetailView", () => {
     expect(within(section).getByText(/^missing$/i)).toBeInTheDocument();
     expect(within(section).getByText(/profile\.skills \+ job\.required_skills: python/)).toBeInTheDocument(); // evidence visible
     expect(within(section).getByText(/not a confirmed skill/i)).toBeInTheDocument();
+    const unsure = screen.getByRole("region", { name: /what we.re unsure about/i });
+    expect(within(unsure).getByText(/not listed as a skill/i)).toBeInTheDocument();
+  });
+
+  it("describes entry-level experience in words, not 0–0 years", async () => {
+    mockFetch({ ...base(), [`GET /api/v1/jobs/${id}`]: { ...J, experience_min_years: 0, experience_max_years: 0 } });
+    renderApp(<JobDetailView jobId={id} />);
+    expect(await screen.findByText(/entry level/i)).toBeInTheDocument();
+    expect(screen.queryByText(/0–0/)).not.toBeInTheDocument();
   });
 
   it("explains exclusions instead of a score", async () => {

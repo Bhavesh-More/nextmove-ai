@@ -34,7 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="sticky top-3 z-10 mt-3 rounded-nav border border-pencil-gray bg-cream-paper px-3 py-2 shadow-nav-glow">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <Logo href="/app/dashboard" />
-          <nav aria-label="Main" className="order-3 flex w-full gap-1 overflow-x-auto md:order-none md:w-auto md:flex-1 md:justify-center">
+          <nav aria-label="Main" className="order-3 flex w-full gap-1 overflow-x-auto md:order-none md:w-auto md:flex-1 md:justify-center md:overflow-visible">
             {LINKS.map(([name, href]) => {
               const active = pathname === href || pathname.startsWith(`${href}/`);
               return (
@@ -50,7 +50,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
           </nav>
           <div className="ml-auto flex items-center gap-3">
-            <span className="hidden items-center gap-2 text-[12px] sm:flex">
+            <span className="hidden items-center gap-2 text-[12px] xl:flex">
               <Tag tone="yellow" mono>demo identity</Tag>
               <span className="max-w-40 truncate">{identity}</span>
             </span>

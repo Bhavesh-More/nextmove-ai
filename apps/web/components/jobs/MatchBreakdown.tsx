@@ -45,6 +45,19 @@ export function MatchBreakdown({ match }: { match: MatchOut }) {
           ))}
         </ul>
       </section>
+      {match.uncertainties.length > 0 && (
+        <section aria-labelledby="unsure">
+          <h2 id="unsure" className="text-[20px] font-bold">What we&apos;re unsure about</h2>
+          <ul className="mt-3 flex flex-col gap-2 text-body-sm">
+            {match.uncertainties.map((u) => (
+              <li key={u.text} className="rounded-cards bg-whisper-gray p-3">
+                {u.text}
+                <span className="block font-mono text-[12px]">↳ {u.evidence}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

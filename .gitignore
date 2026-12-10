@@ -26,3 +26,4 @@ apps/api/storage/
 *.log
 .DS_Store
 next-env.d.ts
+.e2e-*.log
