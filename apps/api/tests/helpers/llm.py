@@ -2,7 +2,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-from app.llm.groq import CallUsage, ChatResult, ToolCall
+from app.llm.groq import CallUsage, ChatResult, StructuredResult, ToolCall
 
 
 def text(content: str) -> ChatResult:
@@ -46,3 +46,14 @@ def last_tool_output(messages: list[dict[str, Any]]) -> dict[str, Any]:
 
     tool_msgs = [m for m in messages if m["role"] == "tool"]
     return json.loads(tool_msgs[-1]["content"])
+
+
+class ScriptedStructuredLLM(ScriptedLLM):
+    """Adds `structured()` for services that request schema-constrained output."""
+
+    async def structured(self, messages, schema, **_: Any):
+        self.calls.append({"messages": copy.deepcopy(messages), "schema": schema.__name__})
+        step = self.steps.pop(0) if len(self.steps) > 1 else self.steps[0]
+        if isinstance(step, Exception):
+            raise step
+        return StructuredResult(step, text(""))

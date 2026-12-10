@@ -15,7 +15,7 @@ from tests.test_resumes_api import email
 
 EXPECTED = {
     "search_jobs", "get_job_details", "get_candidate_profile", "update_preferences",
-    "get_recommendations", "get_job_match", "save_job", "get_saved_jobs",
+    "get_recommendations", "get_job_match", "save_job", "get_saved_jobs", "create_resume_tailoring_draft",
 }  # fmt: skip
 
 

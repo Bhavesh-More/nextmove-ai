@@ -23,6 +23,8 @@ from app.models import CandidateProfile, Job
 from app.schemas.jobs import EmploymentType, JobSummary, SearchFilters, SearchRequest, WorkMode
 from app.services.preferences import PreferenceError
 from app.services.saved_jobs import JobNotFoundError
+from app.tailoring.service import NotFoundError as TailorNotFound
+from app.tailoring.service import ResumeNotReadyError
 
 logger = logging.getLogger("nextmove.agent.tools")
 
@@ -350,6 +352,36 @@ PREFERENCE_TOOL_DESCRIPTION = (
 )
 
 
+class TailorIn(_Strict):
+    resume_id: uuid.UUID
+    job_id: uuid.UUID
+
+
+class TailorOut(BaseModel):
+    draft_id: uuid.UUID
+    llm_used: bool
+    suggested_changes: int
+    matched_skills: list[str]
+    missing_skills: list[str]
+    rejected_unsupported_suggestions: int
+    notes: list[str]
+    next_step: str
+
+
+async def create_resume_tailoring_draft(ctx: ToolContext, a: TailorIn) -> TailorOut:
+    try:
+        d = await ctx.services.tailoring.create_draft(ctx.user_id, a.resume_id, a.job_id)
+    except TailorNotFound as exc:
+        raise ToolError("not_found", "Resume or job not found") from exc
+    except ResumeNotReadyError as exc:
+        raise ToolError("resume_not_ready", "The resume has not finished parsing") from exc
+    return TailorOut(
+        draft_id=d.id, llm_used=d.llm_used, suggested_changes=len(d.changes), matched_skills=d.matched_skills,
+        missing_skills=d.missing_skills, rejected_unsupported_suggestions=len(d.rejected_claims), notes=d.notes,
+        next_step="The user must review and accept or reject each change in the app; nothing is applied automatically.",
+    )  # fmt: skip
+
+
 def default_specs() -> list[ToolSpec]:
     return [
         ToolSpec(
@@ -397,6 +429,14 @@ def default_specs() -> list[ToolSpec]:
         ToolSpec("save_job", "Save a job to the user's saved list.", JobIdIn, SaveOut, save_job),
         ToolSpec(
             "get_saved_jobs", "List the user's saved jobs with their status.", Empty, SavedListOut, get_saved_jobs
+        ),
+        ToolSpec(
+            "create_resume_tailoring_draft",
+            "Create an evidence-checked resume tailoring DRAFT for one of the user's resumes and a job. "
+            "Suggestions only re-word existing facts; the user reviews them in the app.",
+            TailorIn,
+            TailorOut,
+            create_resume_tailoring_draft,
         ),
     ]
 

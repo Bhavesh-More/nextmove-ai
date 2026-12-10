@@ -13,7 +13,7 @@ from psycopg_pool import AsyncConnectionPool
 from app.agents.context import Services
 from app.agents.service import AgentService
 from app.agents.tools import build_registry
-from app.api import agent, health, jobs, preferences, profile, recommendations, resumes, saved
+from app.api import agent, drafts, health, jobs, preferences, profile, recommendations, resumes, saved
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.middleware import RequestContextMiddleware
@@ -29,6 +29,7 @@ from app.services.recommendations import RecommendationService
 from app.services.resume_processor import ResumeProcessor
 from app.services.saved_jobs import SavedJobService
 from app.services.storage import LocalFileStorage
+from app.tailoring.service import TailoringService
 
 
 def create_app(
@@ -54,17 +55,19 @@ def create_app(
         app.state.recommendations = RecommendationService(
             app.state.session_factory, app.state.search, app.state.preferences
         )
+        chat_model: Any = llm or GroqClient(
+            api_key=settings.groq_api_key, base_url=settings.groq_base_url, model=settings.groq_model
+        )
+        app.state.llm = chat_model
+        app.state.tailoring = TailoringService(app.state.session_factory, chat_model)
         app.state.agent_services = Services(
             app.state.session_factory,
             app.state.search,
             app.state.recommendations,
             app.state.preferences,
             app.state.saved_jobs,
+            app.state.tailoring,
         )
-        chat_model: Any = llm or GroqClient(
-            api_key=settings.groq_api_key, base_url=settings.groq_base_url, model=settings.groq_model
-        )
-        app.state.llm = chat_model
         app.state.agent = None
         checkpoint_pool = AsyncConnectionPool(
             settings.database_url.replace("postgresql+asyncpg://", "postgresql://"),
@@ -113,6 +116,7 @@ def create_app(
     app.include_router(recommendations.router, prefix=settings.api_v1_prefix)
     app.include_router(saved.router, prefix=settings.api_v1_prefix)
     app.include_router(agent.router, prefix=settings.api_v1_prefix)
+    app.include_router(drafts.router, prefix=settings.api_v1_prefix)
     for router in extra_routers:
         app.include_router(router)
     return app

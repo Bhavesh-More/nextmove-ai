@@ -7,12 +7,15 @@ from app.models.candidate import (
     ResumeFact,
 )
 from app.models.conversation import Conversation, ConversationMessage
+from app.models.draft import ResumeDraft, ResumeDraftChange
 from app.models.job import Job, JobEmbedding, JobSource
 from app.models.preferences import CareerPreference
 from app.models.saved import SavedJob
 from app.models.user import User
 
 __all__ = [
+    "ResumeDraft",
+    "ResumeDraftChange",
     "Conversation",
     "ConversationMessage",
     "SavedJob",

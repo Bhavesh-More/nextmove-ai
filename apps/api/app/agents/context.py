@@ -7,6 +7,7 @@ from app.retrieval.search import SearchService
 from app.services.preferences import PreferenceService
 from app.services.recommendations import RecommendationService
 from app.services.saved_jobs import SavedJobService
+from app.tailoring.service import TailoringService
 
 
 @dataclass
@@ -16,6 +17,7 @@ class Services:
     recommendations: RecommendationService
     prefs: PreferenceService
     saved: SavedJobService
+    tailoring: TailoringService
 
 
 @dataclass(frozen=True)

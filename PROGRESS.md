@@ -9,5 +9,6 @@
 - Task 7 done (192 tests). Found+fixed bug: demo user row must commit before other sessions use it.
 - Task 8 done. Groq facts: gpt-oss-120b no parallel tool calls; structured outputs not combinable with tools; avoid logprobs/logit_bias/messages[].name. Decision: LangGraph agent will call own GroqClient adapter (not langchain-groq).
 - Task 9 done (260 tests). LangGraph tables are library-managed (excluded from alembic drift check). Agent init is non-fatal if PG is down (agent endpoints 503).
-- Next: Task 10 (resume tailoring: evidence-backed draft, before/after, accept/reject, export; register agent tool).
+- Task 10 done (278 tests).
+- Next: Task 13 backend (evaluation) BEFORE web/mobile so dashboards use real data; then Tasks 11, 12, 14, 15.
 - Note: host port 8000 is used by an unrelated docker project (bugaboo-api); NextMove API dev port is 8010.
