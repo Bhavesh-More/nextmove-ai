@@ -24,6 +24,7 @@ os.environ["APP_ENV"] = "test"
 # Never let the regular suite see the real Groq key (it would be read from the repo .env otherwise).
 # Opt-in live tests read the key straight from the .env file.
 os.environ["GROQ_API_KEY"] = ""
+os.environ["GROQ_API_KEYS"] = ""  # rotation keys must never reach the regular suite either
 
 TEST_DB = TEST_DB_URL
 API_DIR = Path(__file__).resolve().parent.parent

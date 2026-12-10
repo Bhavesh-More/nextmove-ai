@@ -373,3 +373,10 @@ async def test_server_errors_keep_the_smaller_budget() -> None:
     with pytest.raises(LLMServerError):
         await c.chat(MSGS)
     assert len(rec.requests) == 2
+
+
+def test_regular_test_environment_has_no_groq_keys() -> None:
+    """Guard: the default suite must never be able to spend real credits."""
+    from app.core.config import Settings
+
+    assert Settings().all_groq_keys == []
