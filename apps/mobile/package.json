@@ -7,6 +7,7 @@
     "build": "flutter build apk --debug",
     "lint": "flutter analyze",
     "typecheck": "flutter analyze",
-    "test": "flutter test"
+    "test": "flutter test",
+    "gen": "dart run build_runner build --delete-conflicting-outputs"
   }
 }
