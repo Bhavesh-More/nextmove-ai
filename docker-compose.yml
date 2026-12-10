@@ -24,6 +24,30 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  # Optional app containers (not needed for the local dev flow in the README):
+  #   docker compose --profile app up --build
+  api:
+    profiles: ["app"]
+    build: ./apps/api
+    environment:
+      DATABASE_URL: postgresql+asyncpg://nextmove:nextmove@postgres:5432/nextmove
+      REDIS_URL: redis://redis:6379/0
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+    ports: ["8010:8010"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  worker:
+    profiles: ["app"]
+    build: ./apps/api
+    command: ["uv", "run", "celery", "-A", "app.workers.celery_app", "worker", "-l", "info"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://nextmove:nextmove@postgres:5432/nextmove
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
 volumes:
   pgdata:
   redisdata:
