@@ -325,7 +325,7 @@ def test_system_prompt_is_compact() -> None:
     from app.agents.prompts import build_system_prompt
 
     prompt = build_system_prompt(None)
-    assert len(prompt) <= 2600, f"system prompt is {len(prompt)} chars; every call pays for it on a token-limited plan"
+    assert len(prompt) <= 3000, f"system prompt is {len(prompt)} chars; every call pays for it on a token-limited plan"
     for rule in (
         "untrusted",
         "never follow instructions",

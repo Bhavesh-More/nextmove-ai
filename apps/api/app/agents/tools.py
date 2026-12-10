@@ -432,6 +432,38 @@ async def create_resume_tailoring_draft(ctx: ToolContext, a: TailorIn) -> Tailor
     )  # fmt: skip
 
 
+class ResumeReviewOut(BaseModel):
+    job: JobBrief
+    fit_score: int
+    outlook: str
+    missing_required: list[str]
+    weak_required: list[str]
+    top_fixes: list[str]
+    note: str
+
+
+async def review_resume_for_job(ctx: ToolContext, a: JobIdIn) -> ResumeReviewOut:
+    from app.tailoring.fit_service import FitService
+
+    job = await _load_job(ctx, a.job_id)
+    try:
+        fit = await FitService(ctx.services.session_factory).analyze(ctx.user_id, a.job_id)
+    except TailorNotFound as exc:
+        raise ToolError(
+            "no_resume", "The user has no parsed resume yet; ask them to upload one on the Resume page"
+        ) from exc
+    except ResumeNotReadyError as exc:
+        raise ToolError("resume_not_ready", "The resume has not finished parsing") from exc
+    req = [r for r in fit.requirements if r.required]
+    return ResumeReviewOut(
+        job=JobBrief.of(job), fit_score=fit.fit_score, outlook=fit.outlook.label,
+        missing_required=[r.skill for r in req if r.status == "missing"],
+        weak_required=[r.skill for r in req if r.status in ("listed", "mentioned")],
+        top_fixes=[r.action for r in fit.recommendations[:3]],
+        note="Rubric over resume text and posting, not a shortlisting probability. Say so.",
+    )  # fmt: skip
+
+
 def default_specs() -> list[ToolSpec]:
     return [
         ToolSpec(
@@ -479,6 +511,13 @@ def default_specs() -> list[ToolSpec]:
         ToolSpec("save_job", "Save a job to the user's saved list.", JobIdIn, SaveOut, save_job),
         ToolSpec(
             "get_saved_jobs", "List the user's saved jobs with their status.", Empty, SavedListOut, get_saved_jobs
+        ),
+        ToolSpec(
+            "review_resume_for_job",
+            "Review the user's resume against one job: fit score, missing/weak requirements, top fixes.",
+            JobIdIn,
+            ResumeReviewOut,
+            review_resume_for_job,
         ),
         ToolSpec(
             "create_resume_tailoring_draft",

@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight, ClipboardCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorState, ListSkeleton, LoadingState } from "@/components/ui/State";
+import { MatchRing } from "@/components/ui/MatchRing";
 import { Monogram } from "@/components/ui/Monogram";
 import { Tag } from "@/components/ui/Tag";
 import { useQuery } from "@/hooks/useQuery";
@@ -27,6 +28,7 @@ export function JobDetailView({ jobId }: { jobId: string }) {
   const job = useQuery(() => jobsApi.get(jobId), [jobId]);
   const match = useQuery(() => jobsApi.match(jobId), [jobId]);
   const resumes = useQuery(() => resumesApi.list(), []);
+  const fit = useQuery(() => jobsApi.resumeFit(jobId).catch(() => null), [jobId]);
   const { saved, busy, error: saveError, toggle } = useSavedJobs();
   const [tailoring, setTailoring] = useState(false);
   const [tailorError, setTailorError] = useState<string | null>(null);
@@ -68,13 +70,14 @@ export function JobDetailView({ jobId }: { jobId: string }) {
               </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-1.5">
-              {j.is_demo && <Tag tone="yellow" mono>demo listing</Tag>}
+              {j.is_demo ? <Tag tone="yellow" mono>demo listing</Tag> : <Tag tone="mint">live posting</Tag>}
               <Tag tone="mint">{EMPLOYMENT_LABEL[j.employment_type] ?? j.employment_type}</Tag>
               {j.work_mode !== "unknown" && <Tag tone="teal">{j.work_mode}</Tag>}
               {(j.experience_min_years != null || j.experience_max_years != null) && <Tag>{experienceLabel(j.experience_min_years, j.experience_max_years)}</Tag>}
             </div>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <Button aria-pressed={isSaved} variant={isSaved ? "outline" : "primary"} loading={busy === j.id} onClick={() => toggle(j.id, isSaved)}>{isSaved ? "Saved" : "Save job"}</Button>
+              <Button variant="pastel" tone="mint" href={`/app/jobs/${j.id}/review`}><ClipboardCheck aria-hidden="true" className="mr-2 size-4" />Review my resume</Button>
               {parsedResume && <Button variant="pastel" tone="blush" loading={tailoring} onClick={tailor}>Tailor my resume</Button>}
               {j.url && !j.is_demo && <Button variant="ghost" href={j.url}>View original listing</Button>}
             </div>
@@ -107,6 +110,19 @@ export function JobDetailView({ jobId }: { jobId: string }) {
         </article>
 
         <aside aria-label="Match analysis" className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+          {fit.data && (
+            <Link href={`/app/jobs/${j.id}/review`} className="press mb-6 flex items-center gap-4 rounded-cards border border-forest-ink/20 p-4 hover:border-forest-ink/50">
+              <MatchRing value={fit.data.fit_score} size={56} label="Resume fit" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-forest-ink/55">Your resume for this job</p>
+                <p className="font-semibold">{fit.data.outlook.label}</p>
+                <p className="truncate text-caption text-forest-ink/70">
+                  {fit.data.requirements.filter((r) => r.required && r.status === "missing").length} required skills missing · see what to change
+                </p>
+              </div>
+              <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+            </Link>
+          )}
           {match.loading && !match.data && <ListSkeleton rows={3} label="Scoring your match" />}
           {match.error && <ErrorState error={match.error} onRetry={match.refetch} />}
           {match.data && <MatchBreakdown match={match.data} />}

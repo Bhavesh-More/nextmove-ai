@@ -34,7 +34,7 @@ export function AccountMenu({ identity, onSignOut }: { identity: string; onSignO
         {initials}
       </button>
       {open && (
-        <div role="menu" className="glass absolute right-0 top-11 z-40 w-64 origin-top-right animate-fade rounded-cards border border-forest-ink/15 p-3 shadow-subtle-2">
+        <div role="menu" className="glass absolute right-0 top-11 z-40 w-64 origin-top-right animate-fade rounded-cards border border-forest-ink/15 p-3 shadow-subtle-2 md:bottom-0 md:left-12 md:right-auto md:top-auto md:origin-bottom-left">
           <p className="truncate text-caption font-medium">{identity}</p>
           <div className="mt-1.5"><Tag tone="yellow" mono>demo identity</Tag></div>
           <p className="mt-2 text-[12px] text-forest-ink/65">Development-only access. Real sign-in is not connected yet.</p>

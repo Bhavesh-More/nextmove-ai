@@ -19,9 +19,10 @@ interface Params {
   employment: string;
   remote: boolean;
   sort: "relevance" | "newest";
+  source: "all" | "live" | "demo";
   page: number;
 }
-const INITIAL: Params = { q: "", location: "", employment: "", remote: false, sort: "relevance", page: 1 };
+const INITIAL: Params = { q: "", location: "", employment: "", remote: false, sort: "relevance", source: "all", page: 1 };
 
 export function JobsExplorer() {
   const [params, setParams] = useState<Params>(INITIAL);
@@ -36,6 +37,7 @@ export function JobsExplorer() {
         employment_type: params.employment ? [params.employment] : [],
         work_mode: params.remote ? ["remote"] : [],
         sort: params.sort,
+        demo: params.source === "all" ? undefined : params.source === "demo",
         page: params.page,
         page_size: PAGE_SIZE,
       }),
@@ -44,7 +46,7 @@ export function JobsExplorer() {
 
   const update = (patch: Partial<Params>) => setParams((p) => ({ ...p, ...patch, page: patch.page ?? 1 }));
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
-  const activeFilters = (params.employment ? 1 : 0) + (params.remote ? 1 : 0) + (params.location ? 1 : 0);
+  const activeFilters = (params.employment ? 1 : 0) + (params.remote ? 1 : 0) + (params.location ? 1 : 0) + (params.source !== "all" ? 1 : 0);
 
   return (
     <div className="flex flex-col gap-5">
@@ -87,17 +89,18 @@ export function JobsExplorer() {
         <Chip pressed={params.remote} onClick={() => update({ remote: !params.remote })}>Remote only</Chip>
         <div className="ml-auto flex items-center gap-3">
           {activeFilters > 0 && (
-            <button type="button" className="press text-caption underline underline-offset-4" onClick={() => { setDraft({ q: draft.q, location: "" }); update({ employment: "", remote: false, location: "" }); }}>
+            <button type="button" className="press text-caption underline underline-offset-4" onClick={() => { setDraft({ q: draft.q, location: "" }); update({ employment: "", remote: false, location: "", source: "all" }); }}>
               Clear filters
             </button>
           )}
+          <Segmented label="Source" value={params.source} onChange={(source) => update({ source })} options={[["all", "All"], ["live", "Real postings"], ["demo", "Demo"]]} />
           <Segmented label="Sort by" value={params.sort} onChange={(sort) => update({ sort })} options={[["relevance", "Relevance"], ["newest", "Newest"]]} />
         </div>
       </div>
 
       <div className="flex items-baseline justify-between text-caption text-forest-ink/70" aria-live="polite">
         <span>{data ? `${data.total} jobs` : " "}</span>
-        <span>Fictional demonstration listings</span>
+        <span>{params.source === "live" ? "Real postings from public job boards" : params.source === "demo" ? "Fictional demonstration listings" : "Real postings plus fictional demonstration listings"}</span>
       </div>
 
       {saveError && <p role="alert" className="rounded-cards border border-terracotta p-3 text-body-sm text-terracotta">{saveError}</p>}

@@ -7,7 +7,7 @@ SKILLS: dict[str, list[str]] = {
     "python": ["python"],
     "java": ["java"],
     "javascript": ["javascript", "js", "ecmascript"],
-    "typescript": ["typescript", "ts"],
+    "typescript": ["typescript"],
     "go": ["golang", "Go"],
     "rust": ["rust"],
     "c++": ["c++"],
@@ -54,7 +54,7 @@ SKILLS: dict[str, list[str]] = {
     "git": ["git"],
     "ci/cd": ["ci/cd", "cicd"],
     "graphql": ["graphql"],
-    "rest": ["rest", "restful", "rest apis"],
+    "rest": ["REST", "restful", "rest api", "rest apis"],
     "machine learning": ["machine learning", "ml"],
     "deep learning": ["deep learning"],
     "nlp": ["nlp", "natural language processing"],
@@ -80,7 +80,7 @@ SKILLS: dict[str, list[str]] = {
     "communication": ["communication skills"],
 }
 
-CASE_SENSITIVE = {"Go"}
+CASE_SENSITIVE = {"Go", "REST"}  # words that are also ordinary English ("the rest of the team")
 
 _ALIAS_TO_CANON: dict[str, str] = {}
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = []

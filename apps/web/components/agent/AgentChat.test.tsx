@@ -114,3 +114,60 @@ describe("AgentChat", () => {
     void waitFor; void within;
   });
 });
+
+describe("AgentChat rich replies", () => {
+  const job = { id: "j7", title: "Flutter Developer", company: "Acme", location: "Remote", work_mode: "remote", employment_type: "full_time", is_demo: false, match_score: 77 };
+
+  it("shows found jobs as cards with follow-up actions, and renders markdown instead of raw syntax", async () => {
+    mockFetch({
+      "GET /api/v1/agent/threads": { items: [] },
+      "POST /api/v1/agent/threads": T1,
+      "POST /api/v1/agent/threads/t1/messages": turn({ reply: "**Best fit** is below.\n\n- first\n- second", tool_calls: [{ tool: "search_jobs", ok: true, output: { total: 1, jobs: [job] } }] }),
+    });
+    renderApp(<AgentChat />);
+    await userEvent.type(await screen.findByRole("textbox", { name: /message/i }), "flutter");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    const list = await screen.findByRole("list", { name: /jobs found/i });
+    expect(within(list).getByRole("link", { name: "Flutter Developer" })).toHaveAttribute("href", "/app/jobs/j7");
+    expect(within(list).getByRole("meter")).toHaveAttribute("aria-valuenow", "77");
+    expect(screen.getByText("Best fit").tagName).toBe("STRONG");
+    expect(screen.getByText("first").tagName).toBe("LI");
+    expect(screen.getByRole("link", { name: /review my resume for the top job/i })).toHaveAttribute("href", "/app/jobs/j7/review");
+  });
+
+  it("never renders HTML from the reply", async () => {
+    mockFetch({
+      "GET /api/v1/agent/threads": { items: [] },
+      "POST /api/v1/agent/threads": T1,
+      "POST /api/v1/agent/threads/t1/messages": turn({ reply: "hi <img src=x onerror=alert(1)> <script>alert(1)</script>", tool_calls: [] }),
+    });
+    const { container } = renderApp(<AgentChat />);
+    await userEvent.type(await screen.findByRole("textbox", { name: /message/i }), "x");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText(/^hi/);
+    expect(container.querySelector("img, script")).toBeNull();
+  });
+
+  it("starter cards send a ready-made prompt", async () => {
+    const { calls } = mockFetch({
+      "GET /api/v1/agent/threads": { items: [] },
+      "POST /api/v1/agent/threads": T1,
+      "POST /api/v1/agent/threads/t1/messages": turn(),
+    });
+    renderApp(<AgentChat />);
+    await userEvent.click(await screen.findByRole("button", { name: /review my resume/i }));
+    await screen.findByText("Here are two Flutter roles.");
+    const sent = calls.find((c) => c.key === "POST /api/v1/agent/threads/t1/messages")!;
+    expect(JSON.parse(String(sent.init!.body)).content).toMatch(/review my resume/i);
+  });
+
+  it("groups history by day with the newest conversations first", async () => {
+    const now = new Date().toISOString();
+    const old = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    mockFetch({ "GET /api/v1/agent/threads": { items: [{ ...T1, id: "o", title: "Old chat", updated_at: old }, { ...T1, id: "n", title: "New chat", updated_at: now }] } });
+    renderApp(<AgentChat />);
+    const nav = (await screen.findAllByRole("navigation", { name: /conversation history/i }))[0]!;
+    const headings = within(nav).getAllByRole("heading").map((h) => h.textContent);
+    expect(headings).toEqual(["Today", "Older"]);
+  });
+});

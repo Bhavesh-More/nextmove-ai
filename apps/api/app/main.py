@@ -31,6 +31,7 @@ from app.services.recommendations import RecommendationService
 from app.services.resume_processor import ResumeProcessor
 from app.services.saved_jobs import SavedJobService
 from app.services.storage import LocalFileStorage
+from app.tailoring.fit_service import FitService
 from app.tailoring.service import TailoringService
 
 
@@ -67,6 +68,7 @@ def create_app(
         )
         app.state.llm = chat_model
         app.state.tailoring = TailoringService(app.state.session_factory, chat_model)
+        app.state.fit = FitService(app.state.session_factory)
         app.state.agent_services = Services(
             app.state.session_factory,
             app.state.search,

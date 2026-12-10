@@ -135,3 +135,19 @@ def test_canonical_url_strips_tracking_and_fragments() -> None:
 def test_dedupe_key_is_case_and_punctuation_insensitive() -> None:
     assert dedupe_key("Acme, Inc.", "Backend Engineer", "Pune") == dedupe_key("acme inc", "backend  engineer", "pune")
     assert dedupe_key("Acme", "Backend Engineer", "Pune") != dedupe_key("Acme", "Backend Engineer", "Delhi")
+
+
+def test_clean_description_handles_double_encoded_html_and_drops_tracking_urls() -> None:
+    from app.ingestion.normalize import clean_description
+
+    raw = "&lt;p&gt;Build &lt;b&gt;APIs&lt;/b&gt; &amp;amp; more&lt;/p&gt;&lt;p&gt;Apply: https://track.example.com/x?id=1&lt;/p&gt;"
+    out = clean_description(raw)
+    assert "<" not in out and "track.example.com" not in out
+    assert out.splitlines()[0].startswith("Build APIs")
+
+
+def test_rest_matches_the_acronym_not_the_english_word() -> None:
+    from app.ingestion.skills_vocab import find_skills
+
+    assert "rest" not in find_skills("You will join the rest of the team and rest assured")
+    assert "rest" in find_skills("Design REST endpoints") and "rest" in find_skills("build RESTful services")

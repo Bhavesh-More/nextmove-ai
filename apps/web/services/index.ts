@@ -1,7 +1,7 @@
 import { apiFetch } from "@/lib/api";
 import type {
   DraftOut, JobDetail, JobListResponse, MatchOut, PreferencesResponse, ProfileIn, ProfileOut,
-  RecommendationPage, ResumeList, ResumeOut, RunBrief, RunDetail, SavedList, ThreadDetail, ThreadOut, TurnOut,
+  RecommendationPage, ResumeFit, ResumeList, ResumeOut, RunBrief, RunDetail, SavedList, ThreadDetail, ThreadOut, TurnOut,
 } from "@/types/api";
 
 export interface JobQuery {
@@ -10,6 +10,7 @@ export interface JobQuery {
   employment_type?: string[];
   work_mode?: string[];
   sort?: "relevance" | "newest";
+  demo?: boolean;
   page?: number;
   page_size?: number;
 }
@@ -19,6 +20,8 @@ export const jobsApi = {
   get: (id: string) => apiFetch<JobDetail>(`/api/v1/jobs/${id}`),
   match: (id: string) => apiFetch<MatchOut>(`/api/v1/jobs/${id}/match`),
   save: (id: string) => apiFetch(`/api/v1/jobs/${id}/save`, { method: "POST" }),
+  resumeFit: (id: string, resumeId?: string) =>
+    apiFetch<ResumeFit>(`/api/v1/jobs/${id}/resume-fit`, { query: resumeId ? { resume_id: resumeId } : undefined }),
 };
 
 export const savedApi = {

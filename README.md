@@ -68,6 +68,7 @@ npm run dev:backend    # API + worker
 npm run dev:mobile     # Flutter app; needs an emulator/device: npm run dev:mobile -- -d <device-id>
 npm run infra:up       # / infra:down   Postgres + Redis only
 npm run migrate        # / seed         database migrations / demo jobs
+npm run jobs:sync      # pull REAL postings (Remotive + Arbeitnow public APIs), English tech roles only; also runs every 6 h under beat
 ```
 
 Every `dev*` task depends on the root `infra:up` task in `turbo.json`, so one command is enough. The web app defaults to **http://localhost:3010** (3000 and 8000 are often taken by other local projects such as Gitea; override with e.g. `WEB_PORT=3005 npm run dev`), `API_URL=http://192.168.1.20:8010 npm run dev:mobile` (physical device; Android emulators automatically use `10.0.2.2`). The web app gets `NEXT_PUBLIC_API_URL` and the dev-only demo login from the same defaults; set `NEXT_PUBLIC_DEMO_AUTH=false` to hide it. Run the beat scheduler with `pnpm --filter @nextmove/api beat` if you want the daily demo-job refresh.
@@ -98,12 +99,19 @@ There is **no real authentication yet**. Login/signup screens (web and mobile) a
 
 `docker compose up -d` starts Postgres+pgvector and Redis (verified). `docker compose --profile app up --build` additionally builds `apps/api/Dockerfile` for the API and worker; **that image build has not been run** (the `uv.lock` pulls a large `torch`), and the image sets `APP_ENV=production` with demo auth off, so until real authentication exists it will answer `401` to every protected route. Treat it as a starting point, not a deployment.
 
+## Resume review and live jobs
+
+* **Resume fit** (`GET /api/v1/jobs/{id}/resume-fit`, UI: *Review my resume* on any job): a deterministic rubric over your latest parsed resume and the posting: required skills (45%), nice-to-have (10%), experience level (20%), job-title keywords (15%), resume completeness (10%). Every requirement shows the posting sentence and the resume line it was judged on; recommendations are prioritised and cite their evidence. No LLM is involved, so nothing can be invented.
+* The **outlook band** (strong / good / partial / weak) is *not* a shortlisting probability: no one can compute one from a resume and a posting, so the UI says so. If fewer than 40% of required skills are covered the band is capped at "weak" whatever else scores.
+* Tailoring drafts (`Review tailored resume`) now show the target job, its original posting link, and the same requirement-vs-resume evidence next to the reworded bullets.
+* Job lists can be filtered to **Real postings** or **Demo** listings. Evaluation benchmarks use demo jobs only.
+
 ## Known limitations
 
 * **Benchmark labels are synthetic and rule-derived, not human-reviewed.** The "200 manually reviewed pairs" goal is **not met**. See [docs/EVALUATION.md](docs/EVALUATION.md).
 * **Agent quality is measured on a small live suite, not exhaustively.** 18 scenarios (tool selection, side effects, semantic retrieval quality, grounding, prompt injection, privacy) passed 18/18 in three consecutive runs on `gpt-oss-120b` with the final prompt. That is a regression signal from a stochastic model and hand-written scenarios, not proof of general quality; tailoring-rewrite quality with Groq is unmeasured. Details in [docs/EVALUATION.md](docs/EVALUATION.md).
 * The free Groq plan limits `gpt-oss-120b` to ~8K tokens/minute and 200K tokens/day; long agent turns can be throttled (the API returns `429 llm_rate_limited` with `Retry-After` when retries are exhausted).
-* Resume extraction is rule-based (heuristic section parsing), not LLM-based. PDF export of tailored resumes is not implemented (Markdown/text only). Public employer-feed ingestion is an extension point only.
+* Resume extraction is rule-based (heuristic section parsing), not LLM-based. PDF export of tailored resumes is not implemented (Markdown/text only). Real postings come from two public no-auth feeds (Remotive, Arbeitnow) filtered to English postings naming at least two known skills; they are a small sample (about a hundred), not a market view, and skill extraction is vocabulary-based.
 * Mobile: `flutter test` and `flutter analyze` pass; see PROGRESS.md for what builds on which toolchain. The app has not been run on a device against the live API.
 * Search/ranking quality was measured only on 110 fictional demo jobs.
 * No production deployment configuration beyond local Docker Compose.

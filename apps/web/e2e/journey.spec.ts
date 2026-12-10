@@ -41,8 +41,12 @@ test("search, open a job, see evidence-backed match, save it, find it in Saved",
   await expect(page.getByText("Profile saved")).toBeVisible();
 
   await page.goto("/app/jobs");
+  // fixtures are the only data the assertions below are known for; real postings come and go with the live sync
+  await page.getByRole("group", { name: "Source" }).getByRole("button", { name: "Demo" }).click();
   await page.getByRole("searchbox", { name: /search jobs/i }).fill("flutter mobile app developer");
+  const found = page.waitForResponse((r) => r.url().includes("/api/v1/jobs") && r.url().includes("q=flutter"));
   await page.getByRole("button", { name: /^search$/i }).click();
+  await found;
   const first = page.getByRole("article").first();
   await expect(first).toBeVisible();
   await expect(page.getByText(/fictional demonstration listings/i)).toBeVisible();
@@ -62,7 +66,9 @@ test("search, open a job, see evidence-backed match, save it, find it in Saved",
 
   await page.getByRole("link", { name: "Saved", exact: true }).click();
   await expect(page.getByRole("article", { name: title })).toBeVisible();
+  const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/saved-jobs/"));
   await page.getByRole("article", { name: title }).getByLabel("Status").selectOption("applied");
+  expect((await saved).ok()).toBe(true); // reload only after the change reached the server
   await page.reload();
   await expect(page.getByRole("article", { name: title }).getByLabel("Status")).toHaveValue("applied");
 });
@@ -107,16 +113,43 @@ test("tailoring flow: draft is created, coverage is shown, nothing is auto-appli
 
   await page.goto("/app/jobs");
   await page.getByRole("searchbox", { name: /search jobs/i }).fill("backend engineer python fastapi");
+  const results = page.waitForResponse((r) => r.url().includes("/api/v1/jobs") && r.url().includes("q=backend"));
   await page.getByRole("button", { name: /^search$/i }).click();
+  await results; // read the title only from the searched list, not the one it replaces
   const first = page.getByRole("article").first();
   const title = (await first.getByRole("heading").innerText()).trim();
   await first.getByRole("link", { name: title }).click();
   await page.getByRole("button", { name: /tailor my resume/i }).click();
   await page.waitForURL("**/app/resume/drafts/**");
-  await expect(page.getByRole("heading", { name: /evidenced in your resume/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /job requirements vs your resume/i })).toBeVisible();
   await expect(page.getByText(/your original resume is never modified/i)).toBeVisible();
   // the stack runs without an LLM key, so the draft must say so rather than inventing rewrites
   await expect(page.getByText(/ai rewriting is unavailable|no suggested changes/i).first()).toBeVisible();
+});
+
+test("resume review: a job shows fit, cited evidence and prioritised changes, and the agent page has two sidebars", async ({ page }) => {
+  await demoLogin(page);
+  await page.goto("/app/jobs");
+  await page.getByRole("article").first().getByRole("heading").getByRole("link").click();
+  await page.getByRole("link", { name: /review my resume/i }).click();
+  // no resume yet: the page must say so instead of inventing a review
+  await expect(page.getByText(/upload a resume to get a review/i)).toBeVisible();
+
+  await page.goto("/app/resume");
+  await page.getByLabel(/upload a pdf resume/i).setInputFiles(path.join(__dirname, "fixtures", "resume.pdf"));
+  await expect(page.getByText("Parsed")).toBeVisible({ timeout: 60_000 });
+  await page.goto("/app/jobs");
+  await page.getByRole("article").first().getByRole("heading").getByRole("link").click();
+  await expect(page.getByRole("meter", { name: "Resume fit" }).first()).toBeVisible();
+  await page.getByRole("link", { name: /review my resume/i }).click();
+  await expect(page.getByRole("meter", { name: "Resume fit" })).toBeVisible();
+  await expect(page.getByText(/not a prediction/i)).toBeVisible();
+  await expect(page.getByRole("region", { name: /what to change/i })).toBeVisible();
+  await expect(page.getByRole("region", { name: /requirements checked against your resume/i })).toBeVisible();
+
+  await page.goto("/app/agent");
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible(); // left rail
+  await expect(page.getByRole("navigation", { name: /conversation history/i }).first()).toBeVisible(); // history sidebar
 });
 
 test("agent reports a missing AI provider clearly instead of failing silently", async ({ page }) => {

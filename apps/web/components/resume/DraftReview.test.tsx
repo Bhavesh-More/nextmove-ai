@@ -61,3 +61,20 @@ describe("DraftReview", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/draft not found/i);
   });
 });
+
+describe("DraftReview with job context", () => {
+  it("shows the target job, requirement evidence from the resume and a progress count", async () => {
+    const { fit } = await import("@/tests/fixtures");
+    mockFetch({
+      "GET /api/v1/drafts/d1": draft(),
+      "GET /api/v1/jobs/j1": { id: "j1", title: "Platform Engineer", company: "Acme", location_raw: "Remote", is_demo: false, url: "https://remotive.com/x", required_skills: ["python", "kubernetes"] },
+      "GET /api/v1/jobs/j1/resume-fit": fit(),
+    });
+    renderApp(<DraftReview draftId="d1" />);
+    const target = await screen.findByRole("region", { name: /target job/i });
+    expect(within(target).getByRole("link", { name: "Platform Engineer" })).toHaveAttribute("href", "/app/jobs/j1");
+    expect(within(target).getByText("live posting")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: /job requirements vs your resume/i })).toBeInTheDocument();
+    expect(screen.getByText(/0 of 1 reviewed/i)).toBeInTheDocument();
+  });
+});

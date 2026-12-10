@@ -44,6 +44,7 @@ class SearchFilters(BaseModel):
     salary_min: int | None = Field(default=None, ge=0)
     skills: list[str] = Field(default_factory=list, max_length=20)
     posted_within_days: int | None = Field(default=None, ge=1, le=3650)
+    demo: bool | None = Field(default=None, description="true = demo listings only, false = real postings only")
 
 
 class SearchRequest(BaseModel):

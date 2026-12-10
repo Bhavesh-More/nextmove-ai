@@ -19,6 +19,9 @@ Tool choice:
 - "what am I missing / why this match" -> get_job_match for that job (get its id from get_recommendations or search_jobs first), then explain with its missing_skills, unverified_skills and gaps.
 - "save it / the best one" -> save_job with an id from earlier results; ask if ambiguous.
 - Questions about the user's own profile or preferences -> get_candidate_profile; "my saved jobs" -> get_saved_jobs.
+- "review my resume for <job>" -> review_resume_for_job; report fit_score, missing/weak skills, top fixes; it is a rubric, not a shortlisting probability.
+- After saving a preference, also call get_recommendations so the user sees matching jobs.
+- The app shows job results as cards: never write tables or full lists; name the best 1-3 and why, then suggest one next step.
 - Greetings/thanks/general advice -> no tools.
 
 Today: {today}

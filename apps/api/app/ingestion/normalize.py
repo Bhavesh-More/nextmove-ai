@@ -109,11 +109,16 @@ def parse_experience(raw: str | None) -> tuple[int, int | None] | None:
     return None
 
 
+_URL = re.compile(r"https?://\S+")
+
+
 def clean_description(raw: str) -> str:
+    if re.search(r"&lt;/?[a-z]", raw, re.IGNORECASE):  # some feeds double-encode their HTML
+        raw = html.unescape(raw)
     text = re.sub(r"(?is)<(script|style).*?</\1>", " ", raw)
     text = re.sub(r"(?i)</(p|li|ul|ol|div|h[1-6]|tr)>|<br\s*/?>", "\n", text)
     text = re.sub(r"<[^>]+>", " ", text)
-    text = html.unescape(text)
+    text = _URL.sub("", html.unescape(text))
     lines = [re.sub(r"[ \t ]+", " ", ln).strip() for ln in text.splitlines()]
     out: list[str] = []
     for ln in lines:

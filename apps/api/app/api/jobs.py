@@ -22,6 +22,9 @@ from app.schemas.jobs import (
 )
 from app.schemas.matching import MatchOut
 from app.services.recommendations import RecommendationService
+from app.tailoring.fit import ResumeFit
+from app.tailoring.fit_service import FitService
+from app.tailoring.service import NotFoundError, ResumeNotReadyError
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -64,6 +67,7 @@ async def list_jobs(
     salary_min: Annotated[int | None, Query(ge=0)] = None,
     skills: Annotated[list[str] | None, Query(max_length=20)] = None,
     posted_within_days: Annotated[int | None, Query(ge=1, le=3650)] = None,
+    demo: bool | None = None,
     rerank: bool = False,
 ) -> JobListResponse:
     req = SearchRequest(
@@ -71,7 +75,7 @@ async def list_jobs(
         filters=SearchFilters(
             role=role, location=location, employment_type=employment_type or [],
             work_mode=work_mode or [], experience_years=experience_years, salary_min=salary_min,
-            skills=skills or [], posted_within_days=posted_within_days,
+            skills=skills or [], posted_within_days=posted_within_days, demo=demo,
         ),
     )  # fmt: skip
     return await _run(request, req, user.id)
@@ -82,12 +86,24 @@ async def search_jobs(request: Request, body: SearchRequest, user: CurrentUser) 
     return await _run(request, body, user.id)
 
 
-@router.get("/{job_id}", response_model=JobDetail)
 async def _job_or_404(session: SessionDep, job_id: uuid.UUID) -> Job:
     job = (await session.execute(select(Job).where(Job.id == job_id))).scalar_one_or_none()
     if job is None:
         raise AppError(404, "not_found", "Job not found")
     return job
+
+
+@router.get("/{job_id}/resume-fit", response_model=ResumeFit)
+async def get_resume_fit(
+    request: Request, job_id: uuid.UUID, user: CurrentUser, resume_id: uuid.UUID | None = None
+) -> ResumeFit:
+    svc: FitService = request.app.state.fit
+    try:
+        return await svc.analyze(user.id, job_id, resume_id)
+    except NotFoundError as exc:
+        raise AppError(404, "not_found", f"{exc} not found") from exc
+    except ResumeNotReadyError as exc:
+        raise AppError(409, "resume_not_ready", "Resume is still being processed or failed to parse") from exc
 
 
 @router.get("/{job_id}/match", response_model=MatchOut)

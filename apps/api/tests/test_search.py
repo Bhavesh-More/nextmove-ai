@@ -195,3 +195,10 @@ async def test_vector_tail_noise_is_cut_relative_to_the_best_match(search) -> No
     sims = [h.vector_similarity for h in page.items]
     assert sims and sims == sorted(sims, reverse=True)
     assert all(s >= 0.5 * sims[0] for s in sims)
+
+
+async def test_demo_filter_separates_real_postings_from_demo_listings(search) -> None:
+    only_demo = await search.search(req("engineer", demo=True, mode="keyword", page_size=50))
+    real = await search.search(req("engineer", demo=False, mode="keyword", page_size=50))
+    assert only_demo.items and all(h.job.is_demo for h in only_demo.items)
+    assert all(not h.job.is_demo for h in real.items)

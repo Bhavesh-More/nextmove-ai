@@ -15,7 +15,7 @@ from tests.test_resumes_api import email
 
 EXPECTED = {
     "search_jobs", "get_job_details", "get_candidate_profile", "update_preferences",
-    "get_recommendations", "get_job_match", "save_job", "get_saved_jobs", "create_resume_tailoring_draft",
+    "get_recommendations", "get_job_match", "save_job", "get_saved_jobs", "create_resume_tailoring_draft", "review_resume_for_job",
 }  # fmt: skip
 
 
@@ -246,7 +246,7 @@ def test_tool_schemas_are_token_efficient(registry) -> None:
         if "anyOf" in n:
             assert not any(opt.get("type") == "null" for opt in n["anyOf"]), "nullable wrapper left in schema"
     size = len(json.dumps(specs, separators=(",", ":")))
-    assert size <= 4600, (
+    assert size <= 5000, (
         f"tool schemas are {size} chars (~{size // 4} tokens); keep them compact for rate-limited plans"
     )
 
@@ -277,3 +277,13 @@ async def test_search_results_are_lean_and_details_carry_the_rest(api, registry,
     assert "preferred_skills" not in brief  # keeps tool outputs (and token cost) small
     detail = await run(registry, ctx, "get_job_details", {"job_id": brief["id"]})
     assert "preferred_skills" in detail.output
+
+
+async def test_review_resume_tool_needs_a_resume_and_reports_gaps(api, registry, demo_index) -> None:
+    ctx = await make_ctx(api)
+    async with api.app.state.session_factory() as s:
+        from app.models import Job
+
+        job_id = (await s.execute(select(Job.id).where(Job.is_demo.is_(True)).limit(1))).scalar_one()
+    out = await run(registry, ctx, "review_resume_for_job", {"job_id": str(job_id)})
+    assert not out.ok and out.error["code"] == "no_resume"  # never invents a review without a resume

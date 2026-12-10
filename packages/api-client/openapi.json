@@ -49,6 +49,30 @@
     }
    }
   },
+  "/health/llm": {
+   "get": {
+    "tags": [
+     "health"
+    ],
+    "summary": "Llm Keys",
+    "description": "Key-pool summary for operators. Counts and timings only; never key material.",
+    "operationId": "llm_keys_health_llm_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Llm Keys Health Llm Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/profile": {
    "get": {
     "tags": [
@@ -557,6 +581,22 @@
       }
      },
      {
+      "name": "demo",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Demo"
+      }
+     },
+     {
       "name": "rerank",
       "in": "query",
       "required": false,
@@ -666,13 +706,13 @@
     }
    }
   },
-  "/api/v1/jobs/{job_id}": {
+  "/api/v1/jobs/{job_id}/resume-fit": {
    "get": {
     "tags": [
      "jobs"
     ],
-    "summary": "Get Job",
-    "operationId": "get_job_api_v1_jobs__job_id__get",
+    "summary": "Get Resume Fit",
+    "operationId": "get_resume_fit_api_v1_jobs__job_id__resume_fit_get",
     "parameters": [
      {
       "name": "job_id",
@@ -682,6 +722,23 @@
        "type": "string",
        "format": "uuid",
        "title": "Job Id"
+      }
+     },
+     {
+      "name": "resume_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uuid"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Resume Id"
       }
      },
      {
@@ -707,7 +764,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/JobDetail"
+         "$ref": "#/components/schemas/ResumeFit"
         }
        }
       }
@@ -767,6 +824,65 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/MatchOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/jobs/{job_id}": {
+   "get": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "Get Job",
+    "operationId": "get_job_api_v1_jobs__job_id__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "x-demo-user",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Demo-User"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobDetail"
         }
        }
       }
@@ -2315,6 +2431,39 @@
     ],
     "title": "ExplanationLineOut"
    },
+   "FitComponent": {
+    "properties": {
+     "key": {
+      "type": "string",
+      "title": "Key"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "score": {
+      "type": "integer",
+      "title": "Score"
+     },
+     "weight": {
+      "type": "number",
+      "title": "Weight"
+     },
+     "detail": {
+      "type": "string",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key",
+     "label",
+     "score",
+     "weight",
+     "detail"
+    ],
+    "title": "FitComponent"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -3226,6 +3375,40 @@
     ],
     "title": "MessageOut"
    },
+   "Outlook": {
+    "properties": {
+     "band": {
+      "type": "string",
+      "enum": [
+       "strong",
+       "good",
+       "fair",
+       "low"
+      ],
+      "title": "Band"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "summary": {
+      "type": "string",
+      "title": "Summary"
+     },
+     "caveat": {
+      "type": "string",
+      "title": "Caveat"
+     }
+    },
+    "type": "object",
+    "required": [
+     "band",
+     "label",
+     "summary",
+     "caveat"
+    ],
+    "title": "Outlook"
+   },
    "PreferenceIn": {
     "properties": {
      "key": {
@@ -3611,6 +3794,42 @@
     ],
     "title": "ProfileOut"
    },
+   "Recommendation": {
+    "properties": {
+     "priority": {
+      "type": "string",
+      "enum": [
+       "high",
+       "medium",
+       "low"
+      ],
+      "title": "Priority"
+     },
+     "action": {
+      "type": "string",
+      "title": "Action"
+     },
+     "why": {
+      "type": "string",
+      "title": "Why"
+     },
+     "evidence": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Evidence"
+     }
+    },
+    "type": "object",
+    "required": [
+     "priority",
+     "action",
+     "why",
+     "evidence"
+    ],
+    "title": "Recommendation"
+   },
    "RecommendationItem": {
     "properties": {
      "job": {
@@ -3663,6 +3882,55 @@
     ],
     "title": "RecommendationPage"
    },
+   "RequirementFit": {
+    "properties": {
+     "skill": {
+      "type": "string",
+      "title": "Skill"
+     },
+     "required": {
+      "type": "boolean",
+      "title": "Required"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "evidenced",
+       "listed",
+       "mentioned",
+       "missing"
+      ],
+      "title": "Status"
+     },
+     "resume_evidence": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Resume Evidence"
+     },
+     "posting_evidence": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Posting Evidence"
+     }
+    },
+    "type": "object",
+    "required": [
+     "skill",
+     "required",
+     "status",
+     "resume_evidence",
+     "posting_evidence"
+    ],
+    "title": "RequirementFit"
+   },
    "ResultRow": {
     "properties": {
      "category": {
@@ -3704,6 +3972,97 @@
      "value"
     ],
     "title": "ResultRow"
+   },
+   "ResumeFit": {
+    "properties": {
+     "job_id": {
+      "type": "string",
+      "title": "Job Id"
+     },
+     "resume_id": {
+      "type": "string",
+      "title": "Resume Id"
+     },
+     "fit_score": {
+      "type": "integer",
+      "title": "Fit Score"
+     },
+     "outlook": {
+      "$ref": "#/components/schemas/Outlook"
+     },
+     "components": {
+      "items": {
+       "$ref": "#/components/schemas/FitComponent"
+      },
+      "type": "array",
+      "title": "Components"
+     },
+     "requirements": {
+      "items": {
+       "$ref": "#/components/schemas/RequirementFit"
+      },
+      "type": "array",
+      "title": "Requirements"
+     },
+     "strengths": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Strengths"
+     },
+     "shortcomings": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Shortcomings"
+     },
+     "recommendations": {
+      "items": {
+       "$ref": "#/components/schemas/Recommendation"
+      },
+      "type": "array",
+      "title": "Recommendations"
+     },
+     "resume_years_estimate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Resume Years Estimate"
+     },
+     "job_years_required": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Job Years Required"
+     }
+    },
+    "type": "object",
+    "required": [
+     "job_id",
+     "resume_id",
+     "fit_score",
+     "outlook",
+     "components",
+     "requirements",
+     "strengths",
+     "shortcomings",
+     "recommendations",
+     "resume_years_estimate",
+     "job_years_required"
+    ],
+    "title": "ResumeFit"
    },
    "ResumeList": {
     "properties": {
@@ -4148,6 +4507,18 @@
        }
       ],
       "title": "Posted Within Days"
+     },
+     "demo": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Demo",
+      "description": "true = demo listings only, false = real postings only"
      }
     },
     "type": "object",

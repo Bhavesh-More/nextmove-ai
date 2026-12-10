@@ -15,6 +15,7 @@
     "setup": "pnpm install && pnpm infra:up && pnpm migrate && pnpm seed",
     "migrate": "turbo run migrate --filter=@nextmove/api",
     "seed": "turbo run seed --filter=@nextmove/api",
+    "jobs:sync": "turbo run jobs:sync --filter=@nextmove/api",
     "build": "turbo run build",
     "build:web": "turbo run build --filter=@nextmove/web",
     "lint": "turbo run lint",

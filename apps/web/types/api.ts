@@ -18,3 +18,5 @@ export type TurnOut = S["TurnOut"];
 export type RunBrief = S["RunBrief"];
 export type RunDetail = S["RunDetail"];
 export type SavedList = S["SavedList"];
+export type ResumeFit = S["ResumeFit"];
+export type RequirementFit = S["RequirementFit"];

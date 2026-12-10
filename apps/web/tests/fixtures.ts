@@ -61,3 +61,25 @@ export const draft = (over = {}) => ({
   ],
   created_at: "2026-01-01T00:00:00Z", ...over,
 });
+
+export const fit = (over = {}) => ({
+  job_id: "j1", resume_id: "r1", fit_score: 58,
+  outlook: { band: "fair", label: "Partial fit", summary: "Some core requirements are missing.", caveat: "This is a transparent rubric, not a prediction." },
+  components: [
+    { key: "required", label: "Required skills", score: 50, weight: 0.5, detail: "1 of 2 backed by a bullet." },
+    { key: "experience", label: "Experience level", score: 40, weight: 0.5, detail: "Posting wants 3+ years; your resume shows about 0.2 years." },
+  ],
+  requirements: [
+    { skill: "python", required: true, status: "evidenced", resume_evidence: ["Built REST APIs in Python"], posting_evidence: "Python and FastAPI experience" },
+    { skill: "kubernetes", required: true, status: "missing", resume_evidence: [], posting_evidence: "Kubernetes knowledge" },
+    { skill: "docker", required: false, status: "listed", resume_evidence: ["Docker"], posting_evidence: null },
+  ],
+  strengths: ["python: required, and shown in your resume."],
+  shortcomings: ["kubernetes: required by the posting but absent from your resume."],
+  recommendations: [
+    { priority: "high", action: "If you have used kubernetes, add it to Skills and to a bullet.", why: "Screens check required skills first.", evidence: ["Posting: Kubernetes knowledge"] },
+    { priority: "low", action: "Echo the role's wording.", why: "Automated screens match on the title.", evidence: [] },
+  ],
+  resume_years_estimate: 0.2, job_years_required: 3,
+  ...over,
+});

@@ -67,6 +67,8 @@ def build_conditions(f: SearchFilters, now: datetime) -> list[ColumnElement[bool
         wanted = sorted({canonical_skill(s) for s in f.skills})
         have = func.array_cat(Job.required_skills, Job.preferred_skills, type_=ARRAY(String))
         conds.append(have.contains(wanted))
+    if f.demo is not None:
+        conds.append(Job.is_demo.is_(f.demo))
     if f.posted_within_days is not None:
         conds.append(_freshness() >= now - timedelta(days=f.posted_within_days))
     return conds

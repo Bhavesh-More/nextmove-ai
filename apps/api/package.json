@@ -13,6 +13,7 @@
     "worker": "uv run celery -A app.workers.celery_app worker -l info",
     "beat": "uv run celery -A app.workers.celery_app beat -l info",
     "migrate": "uv run alembic upgrade head",
-    "seed": "PYTHONPATH=. uv run python -c \"from app.workers.tasks import ingest_demo_jobs; print(ingest_demo_jobs())\""
+    "seed": "PYTHONPATH=. uv run python -c \"from app.workers.tasks import ingest_demo_jobs; print(ingest_demo_jobs())\"",
+    "jobs:sync": "PYTHONPATH=. uv run python -m app.ingestion.sync_cli"
   }
 }

@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/health/llm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Llm Keys
+         * @description Key-pool summary for operators. Counts and timings only; never key material.
+         */
+        get: operations["llm_keys_health_llm_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profile": {
         parameters: {
             query?: never;
@@ -125,15 +145,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/jobs/{job_id}": {
+    "/api/v1/jobs/{job_id}/resume-fit": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Job */
-        get: operations["get_job_api_v1_jobs__job_id__get"];
+        /** Get Resume Fit */
+        get: operations["get_resume_fit_api_v1_jobs__job_id__resume_fit_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -151,6 +171,23 @@ export interface paths {
         };
         /** Get Job Match */
         get: operations["get_job_match_api_v1_jobs__job_id__match_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job */
+        get: operations["get_job_api_v1_jobs__job_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -594,6 +631,19 @@ export interface components {
             /** Evidence */
             evidence: string[];
         };
+        /** FitComponent */
+        FitComponent: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Score */
+            score: number;
+            /** Weight */
+            weight: number;
+            /** Detail */
+            detail: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -873,6 +923,20 @@ export interface components {
              */
             created_at: string;
         };
+        /** Outlook */
+        Outlook: {
+            /**
+             * Band
+             * @enum {string}
+             */
+            band: "strong" | "good" | "fair" | "low";
+            /** Label */
+            label: string;
+            /** Summary */
+            summary: string;
+            /** Caveat */
+            caveat: string;
+        };
         /** PreferenceIn */
         PreferenceIn: {
             /** Key */
@@ -981,6 +1045,20 @@ export interface components {
             /** Projects */
             projects: string[];
         };
+        /** Recommendation */
+        Recommendation: {
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "high" | "medium" | "low";
+            /** Action */
+            action: string;
+            /** Why */
+            why: string;
+            /** Evidence */
+            evidence: string[];
+        };
         /** RecommendationItem */
         RecommendationItem: {
             job: components["schemas"]["JobSummary"];
@@ -999,6 +1077,22 @@ export interface components {
             /** Page Size */
             page_size: number;
         };
+        /** RequirementFit */
+        RequirementFit: {
+            /** Skill */
+            skill: string;
+            /** Required */
+            required: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "evidenced" | "listed" | "mentioned" | "missing";
+            /** Resume Evidence */
+            resume_evidence: string[];
+            /** Posting Evidence */
+            posting_evidence: string | null;
+        };
         /** ResultRow */
         ResultRow: {
             /** Category */
@@ -1009,6 +1103,30 @@ export interface components {
             metric: string;
             /** Value */
             value: number | null;
+        };
+        /** ResumeFit */
+        ResumeFit: {
+            /** Job Id */
+            job_id: string;
+            /** Resume Id */
+            resume_id: string;
+            /** Fit Score */
+            fit_score: number;
+            outlook: components["schemas"]["Outlook"];
+            /** Components */
+            components: components["schemas"]["FitComponent"][];
+            /** Requirements */
+            requirements: components["schemas"]["RequirementFit"][];
+            /** Strengths */
+            strengths: string[];
+            /** Shortcomings */
+            shortcomings: string[];
+            /** Recommendations */
+            recommendations: components["schemas"]["Recommendation"][];
+            /** Resume Years Estimate */
+            resume_years_estimate: number | null;
+            /** Job Years Required */
+            job_years_required: number | null;
         };
         /** ResumeList */
         ResumeList: {
@@ -1183,6 +1301,11 @@ export interface components {
             skills?: string[];
             /** Posted Within Days */
             posted_within_days?: number | null;
+            /**
+             * Demo
+             * @description true = demo listings only, false = real postings only
+             */
+            demo?: boolean | null;
         };
         /** SearchRequest */
         SearchRequest: {
@@ -1386,6 +1509,28 @@ export interface operations {
             };
         };
     };
+    llm_keys_health_llm_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     read_profile_api_v1_profile_get: {
         parameters: {
             query?: never;
@@ -1567,6 +1712,7 @@ export interface operations {
                 salary_min?: number | null;
                 skills?: string[] | null;
                 posted_within_days?: number | null;
+                demo?: boolean | null;
                 rerank?: boolean;
             };
             header?: {
@@ -1632,9 +1778,11 @@ export interface operations {
             };
         };
     };
-    get_job_api_v1_jobs__job_id__get: {
+    get_resume_fit_api_v1_jobs__job_id__resume_fit_get: {
         parameters: {
-            query?: never;
+            query?: {
+                resume_id?: string | null;
+            };
             header?: {
                 "x-demo-user"?: string | null;
             };
@@ -1651,7 +1799,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["JobDetail"];
+                    "application/json": components["schemas"]["ResumeFit"];
                 };
             };
             /** @description Validation Error */
@@ -1685,6 +1833,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_api_v1_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-demo-user"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobDetail"];
                 };
             };
             /** @description Validation Error */
