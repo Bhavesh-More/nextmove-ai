@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "dev": "flutter run",
+    "dev": "flutter run --dart-define=DEMO_AUTH=${NEXT_PUBLIC_DEMO_AUTH:-true} ${API_URL:+--dart-define=API_URL=$API_URL}",
     "build": "flutter build apk --debug",
     "lint": "flutter analyze",
     "typecheck": "flutter analyze",

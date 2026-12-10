@@ -1,11 +1,56 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalEnv": ["APP_ENV", "NEXT_PUBLIC_API_URL"],
+  "globalEnv": [
+    "APP_ENV",
+    "NEXT_PUBLIC_API_URL",
+    "NEXT_PUBLIC_DEMO_AUTH",
+    "API_PORT",
+    "WEB_PORT",
+    "API_URL",
+    "CORS_ORIGINS"
+  ],
   "tasks": {
-    "dev": { "cache": false, "persistent": true },
-    "build": { "dependsOn": ["^build"], "outputs": [".next/**", "dist/**", "build/**"] },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "dependsOn": [
+        "//#infra:up"
+      ]
+    },
+    "build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        ".next/**",
+        "dist/**",
+        "build/**"
+      ]
+    },
     "lint": {},
     "test": {},
-    "typecheck": {}
+    "typecheck": {},
+    "//#infra:up": {
+      "cache": false
+    },
+    "worker": {
+      "cache": false,
+      "persistent": true,
+      "dependsOn": [
+        "//#infra:up"
+      ]
+    },
+    "migrate": {
+      "cache": false,
+      "dependsOn": [
+        "//#infra:up"
+      ]
+    },
+    "seed": {
+      "cache": false,
+      "dependsOn": [
+        "migrate"
+      ]
+    }
   }
 }

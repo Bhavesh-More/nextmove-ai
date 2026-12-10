@@ -56,30 +56,35 @@ uv run python -c "from app.workers.tasks import ingest_demo_jobs; print(ingest_d
 
 See [.env.example](.env.example). Key ones: `DATABASE_URL`, `REDIS_URL`, `GROQ_API_KEY` (+ optional `GROQ_API_KEYS`, comma-separated, for rotation) / `GROQ_BASE_URL` (default `https://api.groq.com/openai/v1`) / `GROQ_MODEL` (default `openai/gpt-oss-120b`), `EMBEDDING_MODEL`, `CROSS_ENCODER_MODEL`, `ENABLE_RERANK`, `CORS_ORIGINS`, `MAX_RESUME_SIZE_MB`, `STORAGE_DIR`, `DEMO_AUTH_ENABLED`. **Key rotation:** put extra keys in `GROQ_API_KEYS=gsk_b,gsk_c,...` (the primary stays in `GROQ_API_KEY`). The client uses one key until it hits a rate/quota limit (per-minute or daily), then switches to the next available key immediately; a limited key is retried after the cooldown Groq asks for, a rejected key (401/403) is dropped for good. `GET /health/llm` shows counts only (configured / active / cooling down / rejected), never keys. Note that keys from the same Groq organisation share one quota, so rotation only helps with keys from different organisations/accounts. The Groq keys are read **only by the Python API**; the web/mobile apps never see it. The API starts without a key; the agent endpoints then answer `503 llm_not_configured`.
 
-## Running
+## Running (Turborepo shortcuts; `npm run` and `pnpm` both work)
 
 ```bash
-# API (port 8010: port 8000 is commonly taken by other local Docker projects)
-cd apps/api && uv run uvicorn app.main:app_factory --factory --reload --port 8010
-# background worker (resume parsing, evaluation runs) and scheduler
-cd apps/api && uv run celery -A app.workers.celery_app worker -l info
-cd apps/api && uv run celery -A app.workers.celery_app beat -l info
-# web (NEXT_PUBLIC_DEMO_AUTH=true enables the dev-only demo login)
-cd apps/web && NEXT_PUBLIC_API_URL=http://localhost:8010 NEXT_PUBLIC_DEMO_AUTH=true pnpm dev
-# mobile (iOS simulator / Android emulator; Android reaches the host at 10.0.2.2)
-cd apps/mobile && flutter pub get && flutter run --dart-define=API_URL=http://localhost:8010 --dart-define=DEMO_AUTH=true
+npm run setup          # install, start Postgres+Redis, migrate, load + embed demo jobs (first time only)
+npm run dev            # web + API + Celery worker together (starts Postgres/Redis first if they are down)
+npm run dev:web        # just the Next.js app            (WEB_PORT, default 3000)
+npm run dev:api        # just the FastAPI server         (API_PORT, default 8010; CORS follows WEB_PORT)
+npm run dev:worker     # just the Celery worker (resume parsing, evaluation runs)
+npm run dev:backend    # API + worker
+npm run dev:mobile     # Flutter app; needs an emulator/device: npm run dev:mobile -- -d <device-id>
+npm run infra:up       # / infra:down   Postgres + Redis only
+npm run migrate        # / seed         database migrations / demo jobs
 ```
+
+Every `dev*` task depends on the root `infra:up` task in `turbo.json`, so one command is enough. Examples with overrides: `WEB_PORT=3010 npm run dev` (port 3000/8000 are often taken by other Docker projects), `API_URL=http://192.168.1.20:8010 npm run dev:mobile` (physical device; Android emulators automatically use `10.0.2.2`). The web app gets `NEXT_PUBLIC_API_URL` and the dev-only demo login from the same defaults; set `NEXT_PUBLIC_DEMO_AUTH=false` to hide it. Run the beat scheduler with `pnpm --filter @nextmove/api beat` if you want the daily demo-job refresh.
+
+Without Turborepo, the underlying commands are still `cd apps/api && uv run uvicorn app.main:app_factory --factory --reload --port 8010`, `uv run celery -A app.workers.celery_app worker -l info`, `cd apps/web && pnpm dev`, and `cd apps/mobile && flutter run`.
 
 OpenAPI docs: `http://localhost:8010/docs`. Regenerate the shared TS types after API changes: `pnpm --filter @nextmove/api-client generate`.
 
 ## Testing
 
 ```bash
+npm run test:web | test:api | test:mobile    # one app via turbo
 pnpm test && pnpm lint && pnpm typecheck     # every app via turbo (api, web, mobile)
 cd apps/api && uv run pytest                  # needs docker compose up; uses a separate nextmove_test database
 cd apps/web && pnpm test                      # Vitest + Testing Library
 cd apps/mobile && flutter test && flutter analyze
-./scripts/e2e.sh                              # full stack + real browser (Playwright). Set WEB_PORT if 3000 is taken
+npm run e2e                                   # full stack + real browser (Playwright). Set WEB_PORT if 3000 is taken
 ```
 
 * The regular suites **never call Groq**: the key is blanked in tests and the LLM is a scripted fake.

@@ -3,12 +3,16 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "dev": "uv run uvicorn app.main:app_factory --factory --reload --port 8010",
+    "dev": "CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:${WEB_PORT:-3000}} uv run uvicorn app.main:app_factory --factory --reload --port ${API_PORT:-8010}",
     "build": "uv build",
     "lint": "uv run ruff check .",
     "typecheck": "uv run mypy app",
     "test": "uv run pytest",
     "test:live-groq": "RUN_LIVE_GROQ=1 uv run pytest -m live tests/live -s",
-    "check:groq-models": "PYTHONPATH=. uv run python scripts/groq_models_check.py"
+    "check:groq-models": "PYTHONPATH=. uv run python scripts/groq_models_check.py",
+    "worker": "uv run celery -A app.workers.celery_app worker -l info",
+    "beat": "uv run celery -A app.workers.celery_app beat -l info",
+    "migrate": "uv run alembic upgrade head",
+    "seed": "PYTHONPATH=. uv run python -c \"from app.workers.tasks import ingest_demo_jobs; print(ingest_demo_jobs())\""
   }
 }
