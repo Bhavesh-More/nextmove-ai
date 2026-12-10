@@ -26,7 +26,7 @@ Endpoints per master spec, `/api/v1`, uniform error envelope, request IDs. OpenA
 | 2 | DB + infra (compose, migrations) | done (pytest 8/8: db conn, pgvector, migration roundtrip, redis; ruff+mypy clean). Readiness endpoint tested in Task 3 |
 | 3 | FastAPI foundation | done (18/18 pytest; live uvicorn /health/ready verified) |
 | 4 | Profile + resume | done (41/41 pytest; rule-based extractor, LLM extractor deferred to Task 8 by design; Celery task tested in eager mode, not against a live worker) |
-| 5 | Job ingestion | pending |
+| 5 | Job ingestion | done (104/104 pytest; JSON+CSV providers, normalization, dedupe, expiry, 110 labelled demo jobs, celery task+beat; public employer feed provider NOT implemented, extension point only; embeddings hooked in Task 6 via changed_job_ids) |
 | 6 | Embeddings + hybrid retrieval | pending |
 | 7 | Recommendation scoring | pending |
 | 8 | Groq provider | pending |

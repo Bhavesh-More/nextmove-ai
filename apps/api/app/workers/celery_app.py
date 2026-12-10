@@ -9,7 +9,15 @@ from app.services.resume_processor import ResumeProcessor
 from app.services.storage import LocalFileStorage
 
 settings = get_settings()
-celery_app = Celery("nextmove", broker=settings.redis_url, backend=settings.redis_url)
+celery_app = Celery(
+    "nextmove",
+    broker=settings.redis_url,
+    backend=settings.redis_url,
+    include=["app.workers.tasks"],
+)
+celery_app.conf.beat_schedule = {
+    "ingest-demo-jobs-daily": {"task": "jobs.ingest_demo", "schedule": 24 * 60 * 60.0},
+}
 celery_app.conf.update(task_acks_late=True, task_time_limit=120, broker_connection_retry_on_startup=True)
 
 
