@@ -4,7 +4,7 @@ import { Button } from "./Button";
 
 export function LoadingState({ label = "Loading" }: { label?: string }) {
   return (
-    <div role="status" className="flex items-center gap-3 py-10 text-caption">
+    <div role="status" className="flex items-center gap-3 py-10 text-caption text-forest-ink/80">
       <span className="size-3 animate-pulse rounded-full bg-forest-ink" aria-hidden="true" />
       {label}…
     </div>
@@ -12,7 +12,23 @@ export function LoadingState({ label = "Loading" }: { label?: string }) {
 }
 
 export function Skeleton({ className = "h-24" }: { className?: string }) {
-  return <div aria-hidden="true" className={`animate-pulse rounded-cards bg-whisper-gray border border-pencil-gray/50 ${className}`} />;
+  return <div aria-hidden="true" className={`skeleton rounded-cards ${className}`} />;
+}
+
+/** Placeholder that mirrors the real layout so content does not jump when it arrives. */
+export function ListSkeleton({ rows = 4, label = "Loading" }: { rows?: number; label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="flex flex-col gap-3">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="flex items-center gap-4 rounded-cards border border-pencil-gray/60 p-4">
+          <Skeleton className="size-11 rounded-[10px]" />
+          <div className="flex flex-1 flex-col gap-2"><Skeleton className="h-4 w-2/5 rounded-md" /><Skeleton className="h-3 w-3/5 rounded-md" /></div>
+          <Skeleton className="size-12 rounded-full" />
+        </div>
+      ))}
+      <span className="sr-only">{label}…</span>
+    </div>
+  );
 }
 
 export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {

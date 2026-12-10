@@ -1,8 +1,8 @@
 "use client";
 
+import { FileText, UploadCloud } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Card } from "@/components/ui/Card";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/State";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/ui/State";
 import { Tag } from "@/components/ui/Tag";
 import { useQuery } from "@/hooks/useQuery";
 import { resumesApi } from "@/services";
@@ -49,16 +49,23 @@ export function ResumeManager() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <Card tone="blush" className="flex flex-col gap-3">
-        <label htmlFor="resume-file" className="text-[20px] font-bold">Upload a PDF resume</label>
-        <p className="text-body-sm">We extract your skills, experience and education so recommendations and tailoring use your real background. Max {MAX_MB} MB.</p>
-        <input id="resume-file" type="file" accept="application/pdf,.pdf" disabled={uploading} onChange={onFile} className="text-body-sm" />
-        {uploading && <p role="status" className="text-caption">Uploading…</p>}
-        {uploadError && <p role="alert" className="text-body-sm font-semibold text-terracotta">{uploadError}</p>}
-      </Card>
+    <div className="flex max-w-3xl flex-col gap-8">
+      <div className="animate-rise">
+        <label
+          htmlFor="resume-file"
+          className="press group flex cursor-pointer flex-col items-center gap-3 rounded-[16px] border-2 border-dashed border-forest-ink/35 bg-sticky-note-blush/40 px-6 py-10 text-center transition-colors hover:border-forest-ink hover:bg-sticky-note-blush/60 focus-within:border-forest-ink"
+        >
+          <span className="grid size-12 place-items-center rounded-full bg-cream-paper"><UploadCloud aria-hidden="true" className="size-5" /></span>
+          <span className="text-[18px] font-semibold">Upload a PDF resume</span>
+          <span className="max-w-sm text-caption text-forest-ink/75">We extract your skills, experience and education so recommendations use your real background. PDF only, up to {MAX_MB} MB.</span>
+          <input id="resume-file" type="file" accept="application/pdf,.pdf" disabled={uploading} onChange={onFile} className="sr-only" />
+          <span className="rounded-buttons bg-forest-ink px-4 py-2 text-caption font-medium text-cream-paper">{uploading ? "Uploading…" : "Choose file"}</span>
+        </label>
+        {uploading && <p role="status" className="mt-3 text-caption">Uploading…</p>}
+        {uploadError && <p role="alert" className="mt-3 text-body-sm font-semibold text-terracotta">{uploadError}</p>}
+      </div>
 
-      {loading && !data && <LoadingState label="Loading resumes" />}
+      {loading && !data && <ListSkeleton rows={2} label="Loading resumes" />}
       {error && <ErrorState error={error} onRetry={refetch} />}
       {data && data.items.length === 0 && <EmptyState title="No resumes yet" hint="Upload a PDF above to get started." />}
       {data && data.items.length > 0 && (
@@ -66,19 +73,22 @@ export function ResumeManager() {
           {data.items.map((r) => {
             const [label, tone] = STATUS[r.status] ?? [r.status, "yellow" as const];
             return (
-              <li key={r.id} className="rounded-cards border border-forest-ink/80 p-4">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="font-semibold">{r.filename}</span>
-                  <Tag tone={tone}>{label}</Tag>
-                  <span className="text-caption">{Math.round(r.size_bytes / 1024)} KB{r.status === "parsed" ? ` · ${r.fact_count} facts extracted` : ""}</span>
+              <li key={r.id} className="flex items-start gap-4 rounded-cards border border-forest-ink/15 p-4">
+                <span className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-whisper-gray"><FileText aria-hidden="true" className="size-5" /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate font-semibold">{r.filename}</span>
+                    <Tag tone={tone}>{label}</Tag>
+                  </div>
+                  <p className="mt-0.5 text-caption text-forest-ink/65">{Math.round(r.size_bytes / 1024)} KB{r.status === "parsed" ? ` · ${r.fact_count} facts extracted` : ""}</p>
+                  {r.error && <p className="mt-2 text-body-sm text-terracotta">{r.error}</p>}
                 </div>
-                {r.error && <p className="mt-2 text-body-sm text-terracotta">{r.error}</p>}
               </li>
             );
           })}
         </ul>
       )}
-      <p className="text-caption">To tailor a resume, open any job and choose <strong>Tailor my resume</strong>.</p>
+      <p className="text-caption text-forest-ink/70">To tailor a resume, open any job and choose <strong>Tailor my resume</strong>.</p>
     </div>
   );
 }

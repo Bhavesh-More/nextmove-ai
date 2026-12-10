@@ -1,13 +1,13 @@
 import Link from "next/link";
 
-/** 40x40 highlighter-yellow square + wordmark (Inter 700, 20px). The hand-drawn monogram is approximated with type. */
+/** Yellow tile + wordmark. The hand-drawn monogram from DESIGN.md is approximated with the display face. */
 export function Logo({ href = "/" }: { href?: string }) {
   return (
-    <Link href={href} className="flex items-center gap-2">
-      <span aria-hidden="true" className="grid size-10 place-items-center rounded-[6px] bg-highlighter-yellow font-display text-[20px] leading-none">
+    <Link href={href} className="press flex items-center gap-2.5" aria-label="NextMove AI home">
+      <span aria-hidden="true" className="grid size-9 place-items-center rounded-[8px] bg-highlighter-yellow font-display text-[16px] leading-none tracking-[0.02em]">
         nm
       </span>
-      <span className="text-[20px] font-bold">NextMove AI</span>
+      <span className="text-[18px] font-bold tracking-[-0.01em]">NextMove AI</span>
     </Link>
   );
 }

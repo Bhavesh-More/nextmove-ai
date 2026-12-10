@@ -27,9 +27,9 @@ export function DemoAccess({ enabled = DEMO_AUTH_ENABLED }: { enabled?: boolean 
   }
 
   return (
-    <Card tone="teal" className="mt-8">
-      <p className="font-mono text-[12px] uppercase">Development only</p>
-      <p className="mt-1 text-body-sm">
+    <Card tone="teal" className="mt-8 !p-5">
+      <p className="font-mono text-[12px] font-medium uppercase tracking-wide">Development only</p>
+      <p className="mt-1 text-caption">
         Demo access is a local-development shortcut, not real authentication. It is disabled outside development.
       </p>
       <div className="mt-4">
@@ -37,7 +37,7 @@ export function DemoAccess({ enabled = DEMO_AUTH_ENABLED }: { enabled?: boolean 
         {error && <p role="alert" className="mt-2 text-caption text-terracotta">{error}</p>}
       </div>
       <div className="mt-4">
-        <Button variant="pastel" tone="mint" onClick={go}>Continue with demo access</Button>
+        <Button variant="primary" full onClick={go}>Continue with demo access</Button>
       </div>
     </Card>
   );

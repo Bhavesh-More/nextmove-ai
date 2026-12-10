@@ -18,11 +18,11 @@ trap cleanup EXIT
 
 docker compose up -d --wait >/dev/null
 ( cd apps/api && uv run alembic upgrade head >/dev/null )
-( cd apps/api && PYTHONPATH=. GROQ_API_KEY="" uv run python -c "from app.workers.tasks import ingest_demo_jobs; print(ingest_demo_jobs())" )
+( cd apps/api && PYTHONPATH=. GROQ_API_KEY="" GROQ_API_KEYS="" uv run python -c "from app.workers.tasks import ingest_demo_jobs; print(ingest_demo_jobs())" )
 
-( cd apps/api && GROQ_API_KEY="" CORS_ORIGINS="http://localhost:$WEB_PORT" uv run uvicorn app.main:app_factory --factory --port "$API_PORT" >"$ROOT/.e2e-api.log" 2>&1 ) &
+( cd apps/api && GROQ_API_KEY="" GROQ_API_KEYS="" CORS_ORIGINS="http://localhost:$WEB_PORT" uv run uvicorn app.main:app_factory --factory --port "$API_PORT" >"$ROOT/.e2e-api.log" 2>&1 ) &
 PIDS+=($!)
-( cd apps/api && GROQ_API_KEY="" uv run celery -A app.workers.celery_app worker -l warning >"$ROOT/.e2e-worker.log" 2>&1 ) &
+( cd apps/api && GROQ_API_KEY="" GROQ_API_KEYS="" uv run celery -A app.workers.celery_app worker -l warning >"$ROOT/.e2e-worker.log" 2>&1 ) &
 PIDS+=($!)
 ( cd apps/web && NEXT_PUBLIC_API_URL="http://localhost:$API_PORT" NEXT_PUBLIC_DEMO_AUTH=true pnpm build >"$ROOT/.e2e-build.log" 2>&1 && pnpm exec next start -p "$WEB_PORT" >"$ROOT/.e2e-web.log" 2>&1 ) &
 PIDS+=($!)

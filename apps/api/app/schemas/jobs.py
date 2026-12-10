@@ -11,6 +11,28 @@ SearchMode = Literal["keyword", "vector", "hybrid"]
 SortOrder = Literal["relevance", "newest"]
 
 _HEADER = re.compile(r"^\[DEMONSTRATION LISTING[^\]]*\]\s*", re.IGNORECASE)
+_HEADINGS = re.compile(
+    r"^(about( us| the (role|job|team|company))?|responsibilities|requirements?|qualifications?|"
+    r"nice to have|preferred( qualifications| skills)?|benefits|perks|what you('|’)ll (do|need)|"
+    r"what we offer|must have|bonus( points)?|good to have)\s*:?$",
+    re.IGNORECASE,
+)
+
+
+def make_snippet(description: str, limit: int = 170) -> str:
+    """One readable line for list views: first real sentence, never headings/bullets/banners, cut on a word boundary."""
+    text = _HEADER.sub("", description or "")
+    lines = [" ".join(ln.split()) for ln in text.splitlines()]
+    lines = [ln for ln in lines if ln and not _HEADINGS.match(ln)]
+    prose = next((ln for ln in lines if not ln.startswith(("-", "•", "*"))), None)
+    chosen = prose if prose is not None else next((ln.lstrip("-•* ").strip() for ln in lines), "")
+    if not chosen:
+        return ""
+    first = re.split(r"(?<=[.!?])\s+", chosen, maxsplit=1)[0]
+    if len(first) <= limit:
+        return first
+    cut = first[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return cut + "…"
 
 
 class SearchFilters(BaseModel):
@@ -71,8 +93,7 @@ class JobSummary(BaseModel):
     @classmethod
     def from_job(cls, job: object) -> "JobSummary":
         summary = cls.model_validate(job)
-        text = _HEADER.sub("", getattr(job, "description", ""))
-        summary.snippet = " ".join(text.split())[:240]
+        summary.snippet = make_snippet(getattr(job, "description", ""))
         return summary
 
 

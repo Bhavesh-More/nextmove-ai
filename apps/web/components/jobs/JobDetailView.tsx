@@ -1,15 +1,18 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { ErrorState, LoadingState } from "@/components/ui/State";
+import { ErrorState, ListSkeleton, LoadingState } from "@/components/ui/State";
+import { Monogram } from "@/components/ui/Monogram";
 import { Tag } from "@/components/ui/Tag";
 import { useQuery } from "@/hooks/useQuery";
 import { useSavedJobs } from "@/hooks/useSavedJobs";
 import { jobsApi, resumesApi } from "@/services";
 import { EMPLOYMENT_LABEL } from "./JobCard";
+import { FormattedDescription } from "./FormattedDescription";
 import { MatchBreakdown } from "./MatchBreakdown";
 
 function experienceLabel(min: number | null | undefined, max: number | null | undefined): string {
@@ -48,60 +51,67 @@ export function JobDetailView({ jobId }: { jobId: string }) {
   }
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[1.4fr_1fr]">
-      <article className="flex flex-col gap-6">
-        <div>
-          <Link href="/app/jobs" className="text-caption underline">← All jobs</Link>
-          <h1 className="mt-3 font-display text-[40px] leading-[1.1] tracking-[0.04em]">{j.title}</h1>
-          <p className="mt-2 text-body">{j.company} · {j.location_raw ?? "Location not listed"}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {j.is_demo && <Tag tone="yellow" mono>demo listing</Tag>}
-            <Tag tone="mint">{EMPLOYMENT_LABEL[j.employment_type] ?? j.employment_type}</Tag>
-            {j.work_mode !== "unknown" && <Tag tone="teal">{j.work_mode}</Tag>}
-          </div>
-        </div>
+    <div className="animate-fade">
+      <Link href="/app/jobs" className="press -ml-2 inline-flex items-center gap-1.5 rounded-buttons px-2 py-1.5 text-caption text-forest-ink/75 hover:bg-forest-ink/[0.05] hover:text-forest-ink">
+        <ArrowLeft aria-hidden="true" className="size-4" /> All jobs
+      </Link>
+      <div className="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <article className="flex min-w-0 flex-col gap-8">
+          <header>
+            <div className="flex items-start gap-4">
+              <Monogram name={j.company} size={56} />
+              <div className="min-w-0">
+                <h1 className="font-display text-[30px] leading-[1.08] tracking-[0.04em] sm:text-[40px]">{j.title}</h1>
+                <p className="mt-2 text-body-sm text-forest-ink/80">
+                  {j.company}{j.location_raw ? ` · ${j.location_raw}` : ""}
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-1.5">
+              {j.is_demo && <Tag tone="yellow" mono>demo listing</Tag>}
+              <Tag tone="mint">{EMPLOYMENT_LABEL[j.employment_type] ?? j.employment_type}</Tag>
+              {j.work_mode !== "unknown" && <Tag tone="teal">{j.work_mode}</Tag>}
+              {(j.experience_min_years != null || j.experience_max_years != null) && <Tag>{experienceLabel(j.experience_min_years, j.experience_max_years)}</Tag>}
+            </div>
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <Button aria-pressed={isSaved} variant={isSaved ? "outline" : "primary"} loading={busy === j.id} onClick={() => toggle(j.id, isSaved)}>{isSaved ? "Saved" : "Save job"}</Button>
+              {parsedResume && <Button variant="pastel" tone="blush" loading={tailoring} onClick={tailor}>Tailor my resume</Button>}
+              {j.url && !j.is_demo && <Button variant="ghost" href={j.url}>View original listing</Button>}
+            </div>
+            {saveError && <p role="alert" className="mt-3 text-caption text-terracotta">{saveError}</p>}
+            {tailorError && <p role="alert" className="mt-3 text-caption text-terracotta">{tailorError}</p>}
+            {!resumes.loading && !parsedResume && !resumes.error && (
+              <p className="mt-3 text-caption text-forest-ink/70">
+                To tailor a resume for this job, <Link className="underline underline-offset-4" href="/app/resume">upload a resume</Link> first.
+              </p>
+            )}
+          </header>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Button aria-pressed={isSaved} loading={busy === j.id} onClick={() => toggle(j.id, isSaved)}>{isSaved ? "Saved" : "Save job"}</Button>
-          {parsedResume && <Button variant="pastel" tone="blush" loading={tailoring} onClick={tailor}>Tailor my resume</Button>}
-          {j.url && !j.is_demo && <Button variant="outline" href={j.url}>View original listing</Button>}
-        </div>
-        {saveError && <p role="alert" className="text-caption text-terracotta">{saveError}</p>}
-        {tailorError && <p role="alert" className="text-caption text-terracotta">{tailorError}</p>}
-        {!resumes.loading && !parsedResume && !resumes.error && (
-          <p className="text-caption">
-            To tailor a resume for this job, <Link className="underline" href="/app/resume">upload a resume</Link> first.
-          </p>
-        )}
+          <section aria-labelledby="requirements">
+            <h2 id="requirements" className="text-[20px] font-semibold">Requirements</h2>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {j.required_skills.length ? j.required_skills.map((s) => <Tag key={s} mono>{s}</Tag>) : <span className="text-body-sm text-forest-ink/70">None detected</span>}
+            </div>
+            {j.preferred_skills.length > 0 && (
+              <>
+                <h3 className="mt-5 text-caption font-semibold text-forest-ink/75">Nice to have</h3>
+                <div className="mt-2 flex flex-wrap gap-1.5">{j.preferred_skills.map((s) => <Tag key={s} mono>{s}</Tag>)}</div>
+              </>
+            )}
+          </section>
 
-        <section aria-labelledby="requirements">
-          <h2 id="requirements" className="text-[20px] font-bold">Requirements</h2>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {j.required_skills.length ? j.required_skills.map((s) => <Tag key={s} mono>{s}</Tag>) : <span className="text-body-sm">None detected</span>}
-          </div>
-          {j.preferred_skills.length > 0 && (
-            <>
-              <h3 className="mt-4 text-body-sm font-semibold">Nice to have</h3>
-              <div className="mt-2 flex flex-wrap gap-2">{j.preferred_skills.map((s) => <Tag key={s} mono>{s}</Tag>)}</div>
-            </>
-          )}
-          {(j.experience_min_years != null || j.experience_max_years != null) && (
-            <p className="mt-4 text-body-sm">Experience: {experienceLabel(j.experience_min_years, j.experience_max_years)}</p>
-          )}
-        </section>
+          <section aria-labelledby="description">
+            <h2 id="description" className="mb-3 text-[20px] font-semibold">Description</h2>
+            <FormattedDescription text={j.description} />
+          </section>
+        </article>
 
-        <section aria-labelledby="description">
-          <h2 id="description" className="text-[20px] font-bold">Description</h2>
-          {/* Third-party text: rendered as plain text, never as HTML. */}
-          <p className="mt-2 max-w-[640px] whitespace-pre-wrap text-body-sm">{j.description}</p>
-        </section>
-      </article>
-
-      <aside aria-label="Match analysis">
-        {match.loading && !match.data && <LoadingState label="Scoring your match" />}
-        {match.error && <ErrorState error={match.error} onRetry={match.refetch} />}
-        {match.data && <MatchBreakdown match={match.data} />}
-      </aside>
+        <aside aria-label="Match analysis" className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+          {match.loading && !match.data && <ListSkeleton rows={3} label="Scoring your match" />}
+          {match.error && <ErrorState error={match.error} onRetry={match.refetch} />}
+          {match.data && <MatchBreakdown match={match.data} />}
+        </aside>
+      </div>
     </div>
   );
 }

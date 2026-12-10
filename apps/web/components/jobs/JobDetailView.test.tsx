@@ -22,8 +22,10 @@ describe("JobDetailView", () => {
     expect(await screen.findByRole("heading", { name: /backend engineer/i, level: 1 })).toBeInTheDocument();
     expect(screen.getByText(/demo listing/i)).toBeInTheDocument();
     expect(screen.getByText(/<script>alert\(1\)<\/script>/)).toBeInTheDocument(); // shown literally, never executed
+    expect(screen.getByText(/fictional job, not a real opening/i)).toBeInTheDocument(); // banner rendered as a notice
+    expect(screen.getByRole("heading", { name: /^requirements$/i, level: 3 })).toBeInTheDocument(); // description is structured
     expect(container.querySelector("script")).toBeNull();
-    expect(screen.getByRole("heading", { name: /requirements/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /requirements/i, level: 2 })).toBeInTheDocument();
   });
 
   it("shows the match breakdown with evidence, separating confirmed, unverified and missing", async () => {

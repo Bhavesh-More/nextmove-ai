@@ -12,9 +12,12 @@ describe("Landing page", () => {
     expect(screen.getByRole("link", { name: /log in/i })).toHaveAttribute("href", "/login");
   });
 
-  it("describes only features that exist", () => {
+  it("explains the three real steps and labels the illustration as an example", () => {
     render(<Home />);
-    for (const t of [/resume/i, /match/i, /agent/i]) expect(screen.getAllByText(t).length).toBeGreaterThan(0);
-    expect(screen.getByText(/demonstration/i)).toBeInTheDocument(); // demo data is disclosed
+    expect(screen.getAllByRole("listitem").some((li) => /upload your resume/i.test(li.textContent ?? ""))).toBe(true);
+    expect(screen.getByText(/get jobs with reasons/i)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /example match card/i })).toBeInTheDocument();
+    expect(screen.getByText(/example · not real data/i)).toBeInTheDocument(); // illustration never passes as real data
+    expect(screen.getAllByText(/demonstration data/i).length).toBeGreaterThan(0);
   });
 });

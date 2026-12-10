@@ -22,10 +22,12 @@ describe("JobsExplorer", () => {
     renderApp(<JobsExplorer />);
     expect(screen.getByRole("status")).toBeInTheDocument();
     const card = (await screen.findByRole("article", { name: /backend engineer/i }));
-    expect(within(card).getByText(/Northwind Demo Labs · Pune, India/)).toBeInTheDocument();
+    expect(within(card).getByText("Northwind Demo Labs")).toBeInTheDocument();
+    expect(within(card).getByText("Pune, India")).toBeInTheDocument();
     expect(within(card).getByRole("meter", { name: /match/i })).toHaveAttribute("aria-valuenow", "82");
-    expect(within(card).getByText(/demo listing/i)).toBeInTheDocument();
+    expect(screen.getByText(/fictional demonstration listings/i)).toBeInTheDocument(); // disclosed once, not on every card
     expect(within(card).getByText("python")).toBeInTheDocument();
+    expect(within(card).getByText("At Northwind you will build the APIs behind the product.")).toBeInTheDocument();
     expect(screen.getByText(/25 jobs/i)).toBeInTheDocument();
   });
 
@@ -43,12 +45,25 @@ describe("JobsExplorer", () => {
     const { calls } = mockFetch(routes());
     renderApp(<JobsExplorer />);
     await screen.findByRole("article", { name: /backend engineer/i });
-    await userEvent.selectOptions(screen.getByLabelText(/employment type/i), "internship");
+    await userEvent.click(screen.getByRole("button", { name: "Internship" }));
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.getAll("employment_type")).toEqual(["internship"]));
-    await userEvent.click(screen.getByLabelText(/remote only/i));
+    expect(screen.getByRole("button", { name: "Internship" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: /remote only/i }));
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.getAll("work_mode")).toEqual(["remote"]));
-    await userEvent.selectOptions(screen.getByLabelText(/sort by/i), "newest");
+    await userEvent.click(screen.getByRole("button", { name: "Newest" }));
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("sort")).toBe("newest"));
+  });
+
+  it("clears all filters at once", async () => {
+    const { calls } = mockFetch(routes());
+    renderApp(<JobsExplorer />);
+    await screen.findByRole("article", { name: /backend engineer/i });
+    await userEvent.click(screen.getByRole("button", { name: "Contract" }));
+    await userEvent.click(screen.getByRole("button", { name: /remote only/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /clear filters/i }));
+    await waitFor(() => expect(calls.at(-1)!.url.searchParams.has("employment_type")).toBe(false));
+    expect(calls.at(-1)!.url.searchParams.has("work_mode")).toBe(false);
+    expect(screen.queryByRole("button", { name: /clear filters/i })).not.toBeInTheDocument();
   });
 
   it("paginates", async () => {

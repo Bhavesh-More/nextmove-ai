@@ -18,6 +18,7 @@ test("landing, placeholder auth and demo access", async ({ page }) => {
   await page.getByRole("link", { name: /log in/i }).click();
   await expect(page).toHaveURL(/\/login/);
   await demoLogin(page);
+  await page.getByRole("button", { name: /account menu/i }).click();
   await expect(page.getByText(/demo identity/i)).toBeVisible();
 });
 
@@ -44,7 +45,7 @@ test("search, open a job, see evidence-backed match, save it, find it in Saved",
   await page.getByRole("button", { name: /^search$/i }).click();
   const first = page.getByRole("article").first();
   await expect(first).toBeVisible();
-  await expect(first.getByText(/demo listing/i)).toBeVisible();
+  await expect(page.getByText(/fictional demonstration listings/i)).toBeVisible();
   await expect(first.getByRole("meter", { name: /match score/i })).toBeVisible();
 
   const title = (await first.getByRole("heading").innerText()).trim();
@@ -53,6 +54,7 @@ test("search, open a job, see evidence-backed match, save it, find it in Saved",
   const why = page.getByRole("region", { name: /why this match/i });
   await expect(why).toBeVisible();
   await expect(why.getByText("Confirmed").first()).toBeVisible();
+  await why.getByText("Show evidence").first().click();
   await expect(why.getByText(/↳/).first()).toBeVisible(); // evidence lines rendered
 
   await page.getByRole("button", { name: /save job/i }).click();
@@ -69,7 +71,7 @@ test("profile and preferences persist across reloads; dealbreaker company is exc
   await demoLogin(page);
   await page.goto("/app/profile");
   await page.getByLabel("Excluded companies").fill("Northwind Demo Labs");
-  await page.getByLabel("Remote").check();
+  await page.locator("label", { hasText: "Remote" }).click();
   await page.getByRole("button", { name: /save preferences/i }).click();
   await expect(page.getByText("Preferences saved")).toBeVisible();
   await page.reload();

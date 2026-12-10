@@ -61,7 +61,7 @@ export function DraftReview({ draftId }: { draftId: string }) {
 
       {d.notes.map((n) => <p key={n} className="text-body-sm">{n}</p>)}
       {d.rejected_claims.length > 0 && (
-        <p className="rounded-cards bg-highlighter-yellow p-3 text-body-sm">
+        <p className="rounded-cards bg-highlighter-yellow/70 p-3 text-caption">
           {d.rejected_claims.length} {d.rejected_claims.length === 1 ? "suggestion was" : "suggestions were"} discarded because {d.rejected_claims.length === 1 ? "it" : "they"} added claims not supported by your resume.
         </p>
       )}

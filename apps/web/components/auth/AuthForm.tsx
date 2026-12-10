@@ -34,7 +34,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
 
   return (
     <div>
-      <p role="note" className="rounded-cards bg-highlighter-yellow p-4 text-body-sm">
+      <p role="note" className="rounded-cards bg-highlighter-yellow/70 p-3.5 text-caption">
         Authentication is not connected yet. This screen shows the final layout only; nothing you type here is sent or saved.
       </p>
       <form
@@ -45,18 +45,18 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         {!isLogin && <TextField label="Name" autoComplete="name" error={errors.name?.message} {...register("name")} />}
         <TextField label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
         <TextField label="Password" type="password" autoComplete={isLogin ? "current-password" : "new-password"} error={errors.password?.message} {...register("password")} />
-        <Button type="submit" arrow>{isLogin ? "Log in" : "Create account"}</Button>
+        <Button type="submit" arrow full>{isLogin ? "Log in" : "Create account"}</Button>
         {submitted && (
-          <p role="status" className="text-body-sm">
+          <p role="status" className="text-caption text-forest-ink/80">
             Authentication integration is pending, so no account action was taken. Use development demo access below if it is enabled.
           </p>
         )}
       </form>
-      <p className="mt-6 text-body-sm">
+      <p className="mt-6 text-center text-body-sm">
         {isLogin ? (
-          <>New here? <Link className="font-semibold underline" href="/signup">Sign up</Link></>
+          <>New here? <Link className="font-semibold underline underline-offset-4" href="/signup">Sign up</Link></>
         ) : (
-          <>Already have an account? <Link className="font-semibold underline" href="/login">Log in</Link></>
+          <>Already have an account? <Link className="font-semibold underline underline-offset-4" href="/login">Log in</Link></>
         )}
       </p>
     </div>

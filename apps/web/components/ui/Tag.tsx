@@ -3,7 +3,7 @@ import { cn } from "./cn";
 
 type Tone = "plain" | "mint" | "teal" | "blush" | "yellow" | "terracotta";
 const tones: Record<Tone, string> = {
-  plain: "border border-pencil-gray",
+  plain: "bg-whisper-gray text-forest-ink",
   mint: "bg-sticky-note-mint",
   teal: "bg-sticky-note-teal",
   blush: "bg-sticky-note-blush",
@@ -13,7 +13,7 @@ const tones: Record<Tone, string> = {
 
 export function Tag({ tone = "plain", children, mono }: { tone?: Tone; children: ReactNode; mono?: boolean }) {
   return (
-    <span className={cn("inline-flex items-center rounded-full px-3 py-0.5 text-caption", mono && "font-mono text-[12px]", tones[tone])}>
+    <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-[13px] leading-5", mono && "font-mono text-[12px]", tones[tone])}>
       {children}
     </span>
   );

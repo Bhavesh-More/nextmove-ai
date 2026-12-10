@@ -82,52 +82,68 @@ function ProfileForm({ loaded, prefItems, prefsError, onPrefsRetry }: { loaded: 
   const inferred = prefItems.filter((i) => !i.explicit);
 
   return (
-    <div className="grid gap-10 lg:grid-cols-2">
-      <form onSubmit={saveProfile} className="flex flex-col gap-4">
-        <h2 className="text-[24px] font-bold">About you</h2>
-        <TextField label="Headline" value={f.headline} onChange={(e) => setF({ ...f, headline: e.target.value })} />
-        <TextField label="Location" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} />
-        <SelectField label="Experience level" options={LEVELS} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })} />
-        <TextField label="Career interests" hint="Comma separated" value={f.interests} onChange={(e) => setF({ ...f, interests: e.target.value })} />
-        <TextField label="Skills" hint="Comma separated. Only list skills you can back up." value={f.skills} onChange={(e) => setF({ ...f, skills: e.target.value })} />
-        <div className="flex items-center gap-4">
+    <div className="grid items-start gap-6 lg:grid-cols-2">
+      <form onSubmit={saveProfile} className="flex animate-rise flex-col gap-4 rounded-cards border border-forest-ink/15 p-5 sm:p-6">
+        <h2 className="text-[22px] font-semibold">About you</h2>
+        <TextField label="Headline" placeholder="e.g. Aspiring backend engineer" value={f.headline} onChange={(e) => setF({ ...f, headline: e.target.value })} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField label="Location" placeholder="City, country" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} />
+          <SelectField label="Experience level" options={LEVELS} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })} />
+        </div>
+        <TextField label="Career interests" hint="Comma separated" placeholder="backend, data, mobile" value={f.interests} onChange={(e) => setF({ ...f, interests: e.target.value })} />
+        <TextField label="Skills" hint="Comma separated. Only list skills you can back up." placeholder="Python, SQL, Docker" value={f.skills} onChange={(e) => setF({ ...f, skills: e.target.value })} />
+        <div className="flex flex-wrap items-center gap-4 pt-1">
           <Button type="submit" loading={saving}>Save profile</Button>
-          {profileMsg && <p role={profileMsg.ok ? "status" : "alert"} className={profileMsg.ok ? "text-body-sm" : "text-body-sm text-terracotta"}>{profileMsg.text}</p>}
+          {profileMsg && <p role={profileMsg.ok ? "status" : "alert"} className={profileMsg.ok ? "text-caption text-forest-ink/80" : "text-caption text-terracotta"}>{profileMsg.text}</p>}
         </div>
 
-        <h3 className="mt-4 text-[20px] font-bold">From your resume</h3>
-        <ul className="flex flex-col gap-2 text-body-sm">
-          {loaded.experience.map((e, i) => <li key={i}><strong>{e.title}</strong> · {e.company} {e.dates ? `(${e.dates})` : ""}</li>)}
-          {loaded.education.map((e, i) => <li key={`e${i}`}>{e.degree} · {e.institution}</li>)}
-          {!loaded.experience.length && !loaded.education.length && <li>Nothing yet. Upload a resume to fill this in automatically.</li>}
-        </ul>
+        <div className="mt-2 border-t border-forest-ink/10 pt-5">
+          <h3 className="text-body font-semibold">From your resume</h3>
+          <ul className="mt-3 flex flex-col gap-3">
+            {loaded.experience.map((e, i) => (
+              <li key={i} className="flex gap-3">
+                <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-forest-ink" />
+                <p className="text-body-sm"><strong className="font-semibold">{e.title}</strong> · {e.company}{e.dates ? <span className="text-forest-ink/65"> ({e.dates})</span> : null}</p>
+              </li>
+            ))}
+            {loaded.education.map((e, i) => (
+              <li key={`e${i}`} className="flex gap-3">
+                <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-forest-ink/40" />
+                <p className="text-body-sm">{e.degree} · {e.institution}</p>
+              </li>
+            ))}
+            {!loaded.experience.length && !loaded.education.length && <li className="text-body-sm text-forest-ink/70">Nothing yet. Upload a resume to fill this in automatically.</li>}
+          </ul>
+        </div>
       </form>
 
-      <form onSubmit={savePrefs} className="flex flex-col gap-4">
-        <Card tone="teal" className="flex flex-col gap-4">
-          <h2 className="text-[24px] font-bold">Career preferences</h2>
+      <form onSubmit={savePrefs} className="animate-rise" style={{ animationDelay: "60ms" }}>
+        <Card tone="mint" className="flex flex-col gap-5 !p-5 sm:!p-6">
+          <h2 className="text-[22px] font-semibold">Career preferences</h2>
           {prefsError && <ErrorState error={prefsError} onRetry={onPrefsRetry} />}
-          <fieldset className="flex flex-wrap gap-4">
-            <legend className="mb-1 text-caption font-medium">Work arrangement</legend>
-            {MODES.map(([value, label]) => (
-              <label key={value} className="flex items-center gap-2 text-body-sm">
-                <input type="checkbox" checked={modes.includes(value)} onChange={(e) => setModes((m) => (e.target.checked ? [...m, value] : m.filter((x) => x !== value)))} />
-                {label}
-              </label>
-            ))}
+          <fieldset>
+            <legend className="mb-2 text-caption font-medium">Work arrangement</legend>
+            <div className="flex flex-wrap gap-2">
+              {MODES.map(([value, label]) => (
+                <label key={value} className="press relative cursor-pointer">
+                  <input type="checkbox" className="peer sr-only" checked={modes.includes(value)} onChange={(e) => setModes((m) => (e.target.checked ? [...m, value] : m.filter((x) => x !== value)))} />
+                  <span className="inline-flex min-h-10 items-center rounded-full border border-forest-ink/40 bg-cream-paper px-4 text-caption font-medium transition-colors peer-checked:border-forest-ink peer-checked:bg-forest-ink peer-checked:text-cream-paper peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-forest-ink">{label}</span>
+                </label>
+              ))}
+            </div>
           </fieldset>
-          <TextField label="Minimum salary" type="number" min={0} value={salary} onChange={(e) => setSalary(e.target.value)} />
-          <TextField label="Preferred locations" hint="Comma separated" value={locations} onChange={(e) => setLocations(e.target.value)} />
+          <TextField label="Minimum salary" type="number" min={0} placeholder="e.g. 900000" value={salary} onChange={(e) => setSalary(e.target.value)} />
+          <TextField label="Preferred locations" hint="Comma separated" placeholder="Pune, Bengaluru" value={locations} onChange={(e) => setLocations(e.target.value)} />
           <TextField label="Excluded companies" hint="Dealbreakers: these never appear as recommendations" value={excluded} onChange={(e) => setExcluded(e.target.value)} />
           {inferred.length > 0 && (
-            <p className="text-[12px]">
+            <p className="rounded-buttons bg-cream-paper/70 p-3 text-[12px]">
               Inferred by the agent (not confirmed by you): {inferred.map((i) => i.key).join(", ")}. Saving this form confirms what you see here.
             </p>
           )}
-          <Button type="submit" variant="pastel" tone="mint" loading={prefsSaving}>Save preferences</Button>
-          {prefMsgs.length > 0 && (
-            <ul role="status" className="text-body-sm">{prefMsgs.map((m) => <li key={m}>{m}</li>)}</ul>
-          )}
+          <div className="flex flex-wrap items-center gap-4">
+            <Button type="submit" loading={prefsSaving}>Save preferences</Button>
+            {prefMsgs.length > 0 && <ul role="status" className="text-caption">{prefMsgs.map((m) => <li key={m}>{m}</li>)}</ul>}
+          </div>
         </Card>
       </form>
     </div>
