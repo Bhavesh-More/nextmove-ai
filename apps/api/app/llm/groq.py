@@ -1,0 +1,307 @@
+"""Groq provider adapter (Chat Completions over Groq's OpenAI-compatible endpoint).
+
+Facts from the official docs this relies on (verified when written):
+  * base URL https://api.groq.com/openai/v1, `Authorization: Bearer <key>`
+  * openai/gpt-oss-120b supports tool use but NOT parallel tool calls
+  * strict json_schema structured outputs cannot be combined with tool use or streaming
+  * logprobs / logit_bias / top_logprobs / messages[].name are rejected (400); n must be 1
+  * 429 carries `retry-after` (seconds)
+So the adapter never sends those parameters and never sets `parallel_tool_calls`.
+"""
+
+import asyncio
+import json
+import logging
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+from pydantic import BaseModel, ValidationError
+
+from app.llm.errors import (
+    LLMAuthError,
+    LLMBadRequestError,
+    LLMConfigError,
+    LLMModelUnavailableError,
+    LLMRateLimitError,
+    LLMResponseError,
+    LLMServerError,
+    LLMTimeoutError,
+)
+from app.llm.pricing import estimate_cost_usd
+
+logger = logging.getLogger("nextmove.llm")
+
+STRICT_STRUCTURED_MODELS = {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
+MAX_RETRY_AFTER_S = 30.0
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict[str, Any] | None
+    arguments_error: str | None = None
+
+
+@dataclass
+class UsageTotals:
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    requests: int = 0
+    estimated_cost_usd: float = 0.0
+
+    def add(self, model: str, prompt: int, completion: int, total: int) -> None:
+        self.prompt_tokens += prompt
+        self.completion_tokens += completion
+        self.total_tokens += total
+        self.requests += 1
+        self.estimated_cost_usd += estimate_cost_usd(model, prompt, completion) or 0.0
+
+
+@dataclass
+class CallUsage:
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+
+
+@dataclass
+class ChatResult:
+    content: str | None
+    tool_calls: list[ToolCall]
+    finish_reason: str | None
+    usage: CallUsage
+    model: str
+    latency_ms: float
+
+
+@dataclass
+class StructuredResult[T: BaseModel]:
+    parsed: T
+    raw: ChatResult = field(repr=False)
+
+
+def to_strict_schema(model: type[BaseModel]) -> dict[str, Any]:
+    """Pydantic schema -> strict-mode JSON schema (refs inlined, objects closed, all fields required)."""
+    schema = model.model_json_schema()
+    defs = schema.pop("$defs", {})
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, list):
+            return [walk(n) for n in node]
+        if not isinstance(node, dict):
+            return node
+        if "$ref" in node:
+            return walk(defs[node["$ref"].rsplit("/", 1)[-1]])
+        out = {k: walk(v) for k, v in node.items() if k not in {"title", "default"}}
+        if out.get("type") == "object" and "properties" in out:
+            out["additionalProperties"] = False
+            out["required"] = list(out["properties"])
+        return out
+
+    result = walk(schema)
+    assert isinstance(result, dict)
+    return result
+
+
+class GroqClient:
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        base_url: str,
+        model: str,
+        timeout_s: float = 30.0,
+        max_retries: int = 2,
+        transport: httpx.AsyncBaseTransport | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self._api_key = api_key
+        self._base_url = base_url.rstrip("/")
+        self.model = model
+        self._max_retries = max_retries
+        self._sleep = sleep
+        self._http = httpx.AsyncClient(timeout=timeout_s, transport=transport)
+        self.usage = UsageTotals()
+
+    def __repr__(self) -> str:
+        return f"GroqClient(model={self.model!r}, base_url={self._base_url!r})"
+
+    async def aclose(self) -> None:
+        await self._http.aclose()
+
+    # ------------------------------------------------------------------------------------------
+    async def chat(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+        response_format: dict[str, Any] | None = None,
+        temperature: float | None = 0.2,
+        max_completion_tokens: int | None = None,
+    ) -> ChatResult:
+        body: dict[str, Any] = {"model": self.model, "messages": messages}
+        if tools:
+            body["tools"] = tools
+            if tool_choice is not None:
+                body["tool_choice"] = tool_choice
+        if response_format is not None:
+            body["response_format"] = response_format
+        if temperature is not None:
+            body["temperature"] = temperature
+        if max_completion_tokens is not None:
+            body["max_completion_tokens"] = max_completion_tokens
+
+        started = time.perf_counter()
+        data = await self._post("/chat/completions", body)
+        latency = (time.perf_counter() - started) * 1000
+        result = self._parse(data, latency)
+        self.usage.add(
+            self.model, result.usage.prompt_tokens, result.usage.completion_tokens, result.usage.total_tokens
+        )
+        logger.info(
+            "groq chat model=%s tokens=%d latency_ms=%.0f tool_calls=%d",
+            self.model, result.usage.total_tokens, latency, len(result.tool_calls),
+        )  # fmt: skip
+        return result
+
+    async def structured[T: BaseModel](
+        self,
+        messages: list[dict[str, Any]],
+        schema: type[T],
+        *,
+        tools: list[dict[str, Any]] | None = None,
+        temperature: float | None = 0.0,
+        max_completion_tokens: int | None = None,
+    ) -> StructuredResult[T]:
+        if tools:
+            raise ValueError("Groq does not support structured outputs together with tools")
+        response_format = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": schema.__name__,
+                "strict": self.model in STRICT_STRUCTURED_MODELS,
+                "schema": to_strict_schema(schema),
+            },
+        }
+        raw = await self.chat(
+            messages, response_format=response_format, temperature=temperature,
+            max_completion_tokens=max_completion_tokens,
+        )  # fmt: skip
+        if not raw.content:
+            raise LLMResponseError("Model returned no content for a structured request")
+        try:
+            return StructuredResult(schema.model_validate_json(raw.content), raw)
+        except ValidationError as exc:
+            raise LLMResponseError(f"Structured output failed validation ({exc.error_count()} errors)") from exc
+
+    # ------------------------------------------------------------------------------------------
+    async def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        if not self._api_key:
+            raise LLMConfigError("GROQ_API_KEY is not configured")
+        headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
+        attempt = 0
+        while True:
+            try:
+                resp = await self._http.post(self._base_url + path, json=body, headers=headers)
+            except httpx.TimeoutException as exc:
+                if attempt >= self._max_retries:
+                    raise LLMTimeoutError("Request to Groq timed out") from exc
+                await self._sleep(self._backoff(attempt))
+                attempt += 1
+                continue
+            except httpx.TransportError as exc:
+                if attempt >= self._max_retries:
+                    raise LLMServerError(f"Could not reach Groq ({type(exc).__name__})") from exc
+                await self._sleep(self._backoff(attempt))
+                attempt += 1
+                continue
+
+            if resp.status_code == 200:
+                try:
+                    payload = resp.json()
+                except ValueError as exc:
+                    raise LLMResponseError("Groq returned a non-JSON body") from exc
+                if not isinstance(payload, dict):
+                    raise LLMResponseError("Groq returned an unexpected body")
+                return payload
+
+            message = self._error_message(resp)
+            status = resp.status_code
+            if status == 429:
+                retry_after = self._retry_after(resp)
+                if retry_after is not None and retry_after > MAX_RETRY_AFTER_S:
+                    raise LLMRateLimitError(message, retry_after)
+                if attempt >= self._max_retries:
+                    raise LLMRateLimitError(message, retry_after)
+                await self._sleep(retry_after if retry_after is not None else self._backoff(attempt))
+                attempt += 1
+                continue
+            if status in (500, 502, 503, 504):
+                if attempt >= self._max_retries:
+                    raise LLMServerError(f"Groq server error {status}: {message}")
+                await self._sleep(self._backoff(attempt))
+                attempt += 1
+                continue
+            if status in (401, 403):
+                raise LLMAuthError(f"Groq rejected the credentials ({status}): {message}")
+            if status == 404:
+                raise LLMModelUnavailableError(f"Model or endpoint not found: {message}")
+            raise LLMBadRequestError(f"Groq rejected the request ({status}): {message}")
+
+    @staticmethod
+    def _backoff(attempt: int) -> float:
+        return float(min(8.0, 0.5 * (2**attempt)))
+
+    @staticmethod
+    def _retry_after(resp: httpx.Response) -> float | None:
+        try:
+            return float(resp.headers["retry-after"])
+        except (KeyError, ValueError):
+            return None
+
+    def _error_message(self, resp: httpx.Response) -> str:
+        try:
+            msg = str(resp.json()["error"]["message"])
+        except (ValueError, KeyError, TypeError):
+            msg = resp.text[:200]
+        return msg.replace(self._api_key, "***") if self._api_key else msg
+
+    def _parse(self, data: dict[str, Any], latency_ms: float) -> ChatResult:
+        try:
+            choice = data["choices"][0]
+            message = choice["message"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LLMResponseError("Groq response is missing choices[0].message") from exc
+        calls: list[ToolCall] = []
+        for raw in message.get("tool_calls") or []:
+            try:
+                call_id = str(raw["id"])
+                name = str(raw["function"]["name"])
+                raw_args = raw["function"].get("arguments") or "{}"
+            except (KeyError, TypeError) as exc:
+                raise LLMResponseError("Groq returned a malformed tool call") from exc
+            args: dict[str, Any] | None = None
+            err: str | None = None
+            try:
+                parsed = json.loads(raw_args)
+                if isinstance(parsed, dict):
+                    args = parsed
+                else:
+                    err = "Tool arguments must be a JSON object"
+            except (json.JSONDecodeError, TypeError):
+                err = "Tool arguments were not valid JSON"
+            calls.append(ToolCall(call_id, name, args, err))
+        u = data.get("usage") or {}
+        usage = CallUsage(
+            int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)), int(u.get("total_tokens", 0))
+        )
+        return ChatResult(
+            content=message.get("content"), tool_calls=calls, finish_reason=choice.get("finish_reason"),
+            usage=usage, model=str(data.get("model", self.model)), latency_ms=latency_ms,
+        )  # fmt: skip

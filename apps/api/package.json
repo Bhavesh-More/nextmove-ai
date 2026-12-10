@@ -7,6 +7,8 @@
     "build": "uv build",
     "lint": "uv run ruff check .",
     "typecheck": "uv run mypy app",
-    "test": "uv run pytest"
+    "test": "uv run pytest",
+    "test:live-groq": "RUN_LIVE_GROQ=1 uv run pytest -m live tests/live -s",
+    "check:groq-models": "PYTHONPATH=. uv run python scripts/groq_models_check.py"
   }
 }

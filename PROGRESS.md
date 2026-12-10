@@ -7,5 +7,6 @@
 - Task 5 done: ingestion pkg (app/ingestion), migration 0003, demo fixtures (110 jobs), celery task jobs.ingest_demo + daily beat. 104 tests pass. Dev DB seeded with demo jobs.
 - Task 6 done: see plan. Benchmark P@5 kw 0.50 / vec 0.675 / hybrid 0.60. Dev DB seeded+embedded. Test-pollution lessons: shared test DB; migration roundtrip now on scratch DB; indexer takes job_ids.
 - Task 7 done (192 tests). Found+fixed bug: demo user row must commit before other sessions use it.
-- Next: Task 8 (Groq provider adapter: read official docs, verify model+tool calling+structured output, mocked tests, optional live smoke script).
+- Task 8 done. Groq facts: gpt-oss-120b no parallel tool calls; structured outputs not combinable with tools; avoid logprobs/logit_bias/messages[].name. Decision: LangGraph agent will call own GroqClient adapter (not langchain-groq).
+- Next: Task 9 (LangGraph agent: typed tools, PG checkpointer, threads API, traces, bounded steps).
 - Note: host port 8000 is used by an unrelated docker project (bugaboo-api); NextMove API dev port is 8010.

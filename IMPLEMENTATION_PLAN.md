@@ -29,7 +29,7 @@ Endpoints per master spec, `/api/v1`, uniform error envelope, request IDs. OpenA
 | 5 | Job ingestion | done (104/104 pytest; JSON+CSV providers, normalization, dedupe, expiry, 110 labelled demo jobs, celery task+beat; public employer feed provider NOT implemented, extension point only; embeddings hooked in Task 6 via changed_job_ids) |
 | 6 | Embeddings + hybrid retrieval | done (146/146 pytest, ruff+mypy clean). Real MiniLM embeddings, pgvector HNSW, tsvector GIN, RRF, SQL hard filters, optional cross-encoder (off by default), /jobs endpoints. Benchmark on 8 paraphrased queries over 110 demo jobs: P@5 keyword 0.50, vector 0.675, hybrid 0.60 (hybrid did NOT beat vector here; small synthetic corpus) |
 | 7 | Recommendation scoring | done (192/192 pytest, ruff+mypy clean). Deterministic scorer (app/ranking), hard exclusions, evidence explanations (template-based, no LLM yet), career_preferences memory with explicit>inferred rules, /preferences, /recommendations, /jobs/{id}/match. Deviation: recommendations computed on demand, not persisted |
-| 8 | Groq provider | pending |
+| 8 | Groq provider | done (222 pytest pass, 2 live tests deselected; adapter over httpx to Groq OpenAI-compatible Chat Completions, retries/backoff, strict structured outputs, usage+cost tracking). LIVE-VERIFIED: /models returns openai/gpt-oss-120b for the configured key. NOT live-verified: chat, tool-calling and structured output (billable; run `pnpm --filter @nextmove/api test:live-groq`) |
 | 9 | LangGraph agent | pending |
 | 10 | Resume tailoring | pending |
 | 11 | Web app | pending |
