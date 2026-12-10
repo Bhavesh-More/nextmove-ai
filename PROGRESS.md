@@ -15,3 +15,10 @@
 - Web verified in a REAL browser: scripts/e2e.sh (Postgres+Redis+API+Celery worker+next start+Playwright) = 23/23 passing (8 journeys + 15 responsive checks at desktop and Pixel 7). Groq key blanked in that run (no LLM spend). Port 3000 on this machine is taken by an unrelated docker project -> use WEB_PORT=3010.
 - Next: Task 12 (Flutter), then 14 (remaining integration), 15 (production review + docs).
 - Note: host port 8000 is used by an unrelated docker project (bugaboo-api); NextMove API dev port is 8010.
+
+## Final status snapshot
+- Backend: 302 pytest (+2 opt-in live deselected), ruff+mypy clean. Web: 92 Vitest, lint/typecheck/build clean, 23 Playwright. Mobile: 67 flutter test, flutter analyze clean.
+- Mobile builds: iOS simulator build fails inside Flutter's own simulator packaging on this machine (Xcode 27 + Flutter 3.41; app-level iOS deployment target fixed to 15.0 so pods compile). Android assembleDebug: see below. `flutter build web` unavailable (web platform not enabled).
+- Port notes: 3000 and 8000 are held by an unrelated docker project here; use API 8010 / WEB_PORT=3010.
+- Not done / unverified: human-reviewed benchmark, live-Groq agent quality, PDF export, public job-feed provider, API Docker build, real auth.
+- Android `flutter build apk --debug`: two attempts did not finish (10 min, then 28 min cap; Gradle downloading/hung; Android licenses are not accepted on this machine and I did not accept them). Result: UNVERIFIED, not a confirmed pass or fail.
