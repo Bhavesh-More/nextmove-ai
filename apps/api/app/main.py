@@ -59,7 +59,11 @@ def create_app(
             app.state.session_factory, app.state.search, app.state.preferences
         )
         chat_model: Any = llm or GroqClient(
-            api_key=settings.groq_api_key, base_url=settings.groq_base_url, model=settings.groq_model
+            api_key=settings.groq_api_key,
+            base_url=settings.groq_base_url,
+            model=settings.groq_model,
+            reasoning_effort=settings.groq_reasoning_effort,
+            rate_limit_retries=4,
         )
         app.state.llm = chat_model
         app.state.tailoring = TailoringService(app.state.session_factory, chat_model)

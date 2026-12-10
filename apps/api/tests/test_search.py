@@ -179,3 +179,19 @@ async def test_latency_is_reported(search) -> None:
 async def test_query_with_only_stopwords_does_not_crash(search) -> None:
     page = await search.search(req("the and of", mode="keyword"))
     assert page.items == []
+
+
+async def test_low_similarity_paraphrases_still_return_results_without_an_absolute_floor(search, demo_index) -> None:
+    # MiniLM gives this paraphrase only ~0.14 similarity to its best match; an absolute floor returned nothing.
+    q = "check that software works before customers see it"
+    page = await search.search(req(q, mode="vector", page_size=10))
+    assert len(page.items) >= 5
+    top = [family_of(demo_index, h) for h in page.items[:5]]
+    assert top.count("qa") >= 3, top
+
+
+async def test_vector_tail_noise_is_cut_relative_to_the_best_match(search) -> None:
+    page = await search.search(req("flutter mobile app developer", mode="vector", page_size=50))
+    sims = [h.vector_similarity for h in page.items]
+    assert sims and sims == sorted(sims, reverse=True)
+    assert all(s >= 0.5 * sims[0] for s in sims)

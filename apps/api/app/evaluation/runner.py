@@ -41,6 +41,7 @@ class EvalConfig:
     ks: list[int] = field(default_factory=lambda: [5, 10])
     include_fairness: bool = True
     include_agent: bool = False
+    only_scenarios: list[str] | None = None
 
 
 @dataclass
@@ -127,7 +128,9 @@ class EvaluationRunner:
         tool_layer = await self._tool_layer()
 
         if cfg.include_agent and self._agent is not None:
-            agent = await evaluate_agent(self._agent, self._sf)
+            agent = await evaluate_agent(
+                self._agent, self._sf, only=set(cfg.only_scenarios) if cfg.only_scenarios else None
+            )
         else:
             reason = "agent evaluation not requested" if not cfg.include_agent else "no LLM configured"
             agent = {"status": "skipped", "reason": reason}
@@ -202,7 +205,7 @@ class EvaluationRunner:
             ("get_candidate_profile", {}),
             ("get_recommendations", {"limit": 3}),
             ("get_saved_jobs", {}),
-            ("update_preferences", {"preferences": [{"key": "work_modes", "value": ["remote"]}], "stated_explicitly": True}),
+            ("update_preferences", {"work_modes": ["remote"], "stated_explicitly": True}),
         ]  # fmt: skip
         if job_id:
             plan += [

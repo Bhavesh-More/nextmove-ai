@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import Job, JobEmbedding
-from app.retrieval.embeddings import Embedder, job_embedding_text
+from app.retrieval.embeddings import Embedder, embedding_stamp, job_embedding_text
 
 logger = logging.getLogger("nextmove.indexer")
 
@@ -36,7 +36,7 @@ class JobIndexer:
                         or_(
                             JobEmbedding.job_id.is_(None),
                             JobEmbedding.content_hash != Job.content_hash,
-                            JobEmbedding.model != self._embedder.model_name,
+                            JobEmbedding.model != embedding_stamp(self._embedder.model_name),
                         ),
                     )
                     .order_by(Job.created_at)
@@ -51,7 +51,7 @@ class JobIndexer:
                 for job, vec in zip(jobs, vectors, strict=True):
                     ins = insert(JobEmbedding).values(
                         job_id=job.id, embedding=vec, content_hash=job.content_hash,
-                        model=self._embedder.model_name,
+                        model=embedding_stamp(self._embedder.model_name),
                     )  # fmt: skip
                     await session.execute(
                         ins.on_conflict_do_update(

@@ -27,3 +27,21 @@ def test_rrf_item_in_only_one_list_still_ranked() -> None:
     a, b = ids(2)
     fused = reciprocal_rank_fusion({"kw": [a], "vec": [b]})
     assert {i for i, _ in fused} == {a, b}
+
+
+def test_weighted_rrf_lets_a_stronger_retriever_dominate() -> None:
+    a, b, c = ids(3)
+    # c is ranked by both retrievers; b is vector's #1 and a is keyword's #1 (down-weighted)
+    fused = reciprocal_rank_fusion({"kw": [a, c], "vec": [b, c]}, weights={"kw": 0.5, "vec": 1.0})
+    assert [i for i, _ in fused] == [c, b, a]  # agreement > vector's top pick > keyword's top pick
+    scores = dict(fused)
+    assert abs(scores[b] - 1 / 61) < 1e-12
+    assert abs(scores[a] - 0.5 / 61) < 1e-12
+    assert scores[c] > scores[a]  # agreement between both retrievers still beats a single weak vote
+
+
+def test_unlisted_retrievers_default_to_weight_one() -> None:
+    a, b = ids(2)
+    fused = reciprocal_rank_fusion({"kw": [a], "vec": [b]}, weights={"kw": 0.5})
+    scores = dict(fused)
+    assert abs(scores[a] - 0.5 / 61) < 1e-12 and abs(scores[b] - 1 / 61) < 1e-12

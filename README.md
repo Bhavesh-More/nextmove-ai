@@ -11,7 +11,7 @@ An AI career companion for students and early-career professionals. Upload a res
 | Resume intelligence | PDF upload (type/magic-byte/size checks), background parsing (Celery), rule-based extraction of skills / experience / education / projects / certifications into an editable profile |
 | Career memory | Structured preferences with source, explicit-vs-inferred flag and confidence; explicit beats inferred, newest explicit wins; persisted in Postgres |
 | Job ingestion | JSON + CSV providers, normalization, URL-hash + source-id + content dedupe, change detection (no re-embedding of unchanged jobs), expiry, 110 labelled demo jobs, daily Celery beat schedule |
-| Hybrid search | Postgres full-text (GIN) + pgvector (HNSW, 384-d MiniLM) fused with Reciprocal Rank Fusion, SQL hard filters, optional cross-encoder rerank (off by default), pagination, latency reporting |
+| Hybrid search | Postgres full-text (GIN) + pgvector (HNSW, 384-d MiniLM) fused with weighted Reciprocal Rank Fusion, SQL hard filters, optional cross-encoder rerank (off by default), pagination, latency reporting |
 | Recommendations | Deterministic documented scoring formula, hard exclusions, score breakdown, evidence-cited explanations that separate confirmed / unverified / missing |
 | Career agent | LangGraph tool-calling agent on Groq with 9 typed, user-scoped tools, bounded steps, Postgres checkpointing, execution traces |
 | Resume tailoring | Evidence-validated rewrite suggestions, per-change accept/reject, export of accepted changes only (original never modified) |
@@ -96,7 +96,8 @@ There is **no real authentication yet**. Login/signup screens (web and mobile) a
 ## Known limitations
 
 * **Benchmark labels are synthetic and rule-derived, not human-reviewed.** The "200 manually reviewed pairs" goal is **not met**. See [docs/EVALUATION.md](docs/EVALUATION.md).
-* **Agent quality against the real model is unmeasured.** Tool dispatch, validation, limits, persistence and isolation are tested with a scripted model; tool-selection accuracy, prompt-injection resistance and tailoring-rewrite quality with Groq are not.
+* **Agent quality against the real model is only partly measured.** An 18-scenario live suite exists (tool selection, side effects, semantic retrieval quality, grounding, prompt injection, privacy) and every scenario has passed at least once on a real Groq model, but the complete suite has not been re-run on the final prompt (daily token cap), results are single runs, and tailoring-rewrite quality with Groq is unmeasured. Details and numbers in [docs/EVALUATION.md](docs/EVALUATION.md).
+* The free Groq plan limits `gpt-oss-120b` to ~8K tokens/minute and 200K tokens/day; long agent turns can be throttled (the API returns `429 llm_rate_limited` with `Retry-After` when retries are exhausted).
 * Resume extraction is rule-based (heuristic section parsing), not LLM-based. PDF export of tailored resumes is not implemented (Markdown/text only). Public employer-feed ingestion is an extension point only.
 * Mobile: `flutter test` and `flutter analyze` pass; see PROGRESS.md for what builds on which toolchain. The app has not been run on a device against the live API.
 * Search/ranking quality was measured only on 110 fictional demo jobs.

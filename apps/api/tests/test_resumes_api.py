@@ -163,3 +163,13 @@ async def test_celery_task_processes_resume_end_to_end(api: Api, tmp_path: Path,
     result = await asyncio.to_thread(worker.parse_resume.apply, args=[rid])
     assert result.successful()
     assert (await c.get(f"/api/v1/resumes/{rid}")).json()["status"] == "parsed"
+
+
+async def test_saving_the_same_profile_twice_is_idempotent(api: Api) -> None:
+    c = api.client_for(email())
+    payload = {"headline": "x", "skills": [{"name": "Python"}, {"name": "Go"}], "experience": [], "education": []}
+    first = await c.put("/api/v1/profile", json=payload)
+    second = await c.put("/api/v1/profile", json=payload)  # same skill names again
+    third = await c.put("/api/v1/profile", json={**payload, "skills": [{"name": "Go"}, {"name": "Rust"}]})
+    assert first.status_code == second.status_code == third.status_code == 200
+    assert sorted(s["name"] for s in third.json()["skills"]) == ["Go", "Rust"]

@@ -26,7 +26,14 @@ __all__ = ["SearchFilters", "SearchRequest", "SearchService"]
 logger = logging.getLogger("nextmove.search")
 
 POOL_SIZE = 100  # candidates taken from each retriever before fusion
-VECTOR_MIN_SIMILARITY = 0.2  # cosine similarity floor; below this a "nearest" job is just noise
+# No absolute similarity floor: paraphrase queries legitimately score ~0.14 against long listings while
+# nonsense scores ~0.17 with MiniLM, so any absolute cutoff either empties real searches or lets junk in.
+# Instead keep matches within a fraction of the best one (trims the tail, never empties a search).
+VECTOR_RELATIVE_CUTOFF = 0.5
+# Measured on the benchmark (110 jobs): keyword weight 0 -> nDCG@10 0.935, 0.25 -> 0.922, 0.5 -> 0.905, 1.0 -> 0.871.
+# Labels are role-family level, which vectors capture; keywords matter for exact tokens (names, rare terms), so
+# keep 0.5 rather than 0 and accept a small benchmark cost.
+FUSION_WEIGHTS = {"keyword": 0.5, "vector": 1.0}
 
 
 def _freshness() -> ColumnElement[datetime]:
@@ -153,9 +160,10 @@ class SearchService:
                 .order_by(dist, Job.id)
                 .limit(POOL_SIZE)
             )
-            for jid, d in cast(list[tuple[uuid.UUID, float]], rows.all()):
-                sim = 1.0 - float(d)
-                if sim >= VECTOR_MIN_SIMILARITY:
+            scored = [(jid, 1.0 - float(d)) for jid, d in cast(list[tuple[uuid.UUID, float]], rows.all())]
+            best = scored[0][1] if scored else 0.0
+            for jid, sim in scored:
+                if sim > 0 and sim >= VECTOR_RELATIVE_CUTOFF * best:
                     vector_ids.append(jid)
                     similarity[jid] = sim
             timings["vector"] = round((time.perf_counter() - t) * 1000, 3)
@@ -166,7 +174,7 @@ class SearchService:
             rankings["keyword"] = keyword_ids
         if req.mode in ("vector", "hybrid"):
             rankings["vector"] = vector_ids
-        fused = reciprocal_rank_fusion(rankings)
+        fused = reciprocal_rank_fusion(rankings, weights=FUSION_WEIGHTS)
         timings["fusion"] = round((time.perf_counter() - t) * 1000, 3)
         kw_rank = {j: i for i, j in enumerate(keyword_ids, 1)}
         vec_rank = {j: i for i, j in enumerate(vector_ids, 1)}

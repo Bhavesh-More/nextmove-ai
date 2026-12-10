@@ -13,9 +13,17 @@ from app.agents.context import Services, ToolContext
 from app.agents.prompts import LIMIT_REPLY, build_system_prompt
 from app.agents.tools import ToolRegistry
 from app.llm.base import ChatModel
+from app.llm.errors import LLMToolCallError
+from app.llm.groq import ChatResult
 
 HISTORY_WINDOW = 40
+MAX_TOOL_REPAIRS = 2
+TOOL_REPAIR_FAILED_REPLY = (
+    "I could not complete that action because I was unable to form a valid request to the tool. "
+    "Nothing was changed. Please try rephrasing, or use the profile page directly."
+)
 MAX_TOOL_CONTENT_CHARS = 6000
+MAX_TRACE_OUTPUT_CHARS = 6000
 
 
 class AgentState(TypedDict):
@@ -43,8 +51,31 @@ def repair_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+OLD_TOOL_OUTPUT_CHARS = 300
+
+
+def compact_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Shrink tool outputs from earlier turns (the answer already summarised them); keep the current turn intact."""
+    last_user = max((i for i, m in enumerate(messages) if m["role"] == "user"), default=-1)
+    out: list[dict[str, Any]] = []
+    for i, m in enumerate(messages):
+        if m["role"] == "tool" and i < last_user and len(m["content"]) > OLD_TOOL_OUTPUT_CHARS:
+            m = {**m, "content": m["content"][:OLD_TOOL_OUTPUT_CHARS] + " ...[older tool output omitted]"}
+        out.append(m)
+    return out
+
+
+def trace_output(output: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Tool output kept in the execution trace (for audit/evaluation); oversized payloads are dropped."""
+    if output is None:
+        return None
+    if len(json.dumps(output, default=str)) > MAX_TRACE_OUTPUT_CHARS:
+        return {"truncated": True}
+    return output
+
+
 def _tool_content(payload: dict[str, Any]) -> str:
-    raw = json.dumps(payload, ensure_ascii=False, default=str)
+    raw = json.dumps(payload, ensure_ascii=False, default=str, separators=(",", ":"))
     if len(raw) <= MAX_TOOL_CONTENT_CHARS:
         return raw
     return json.dumps({"ok": payload.get("ok"), "truncated": True, "partial": raw[: MAX_TOOL_CONTENT_CHARS - 200]})
@@ -62,7 +93,33 @@ def build_graph(
         ctx = ctx_of(config)
         profile = await registry.execute(ctx, "get_candidate_profile", {})
         system = {"role": "system", "content": build_system_prompt(profile.output if profile.ok else None)}
-        result = await llm.chat([system, *repair_history(state["messages"])], tools=tool_specs, tool_choice="auto")
+        result: ChatResult | None = None
+        outgoing = [system, *compact_history(repair_history(state["messages"]))]
+        for attempt in range(MAX_TOOL_REPAIRS + 1):
+            try:
+                result = await llm.chat(outgoing, tools=tool_specs, tool_choice="auto")
+                break
+            except LLMToolCallError as exc:
+                if attempt == MAX_TOOL_REPAIRS:
+                    break
+                # Transient feedback (not stored in history): tell the model exactly what the API rejected.
+                outgoing = [
+                    *outgoing,
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Your previous tool call was rejected by the API: {exc}. Call the tool again with "
+                            "top-level arguments that exactly match its schema, or answer without a tool."
+                        ),
+                    },
+                ]
+        if result is None:
+            return {
+                "messages": [{"role": "assistant", "content": TOOL_REPAIR_FAILED_REPLY}],
+                "steps": state["steps"] + 1,
+                "usage": dict(state["usage"]),
+                "arg_errors": dict(state.get("arg_errors", {})),
+            }
         message: dict[str, Any] = {"role": "assistant", "content": result.content or ""}
         arg_errors = dict(state.get("arg_errors", {}))
         if result.tool_calls:
@@ -100,7 +157,12 @@ def build_graph(
                 payload = (
                     {"ok": True, "output": outcome.output} if outcome.ok else {"ok": False, "error": outcome.error}
                 )
-                entry = {"ok": outcome.ok, "error": outcome.error, "latency_ms": round(outcome.latency_ms, 1)}
+                entry = {
+                    "ok": outcome.ok,
+                    "error": outcome.error,
+                    "latency_ms": round(outcome.latency_ms, 1),
+                    "output": trace_output(outcome.output) if outcome.ok else None,
+                }
             trace.append({"tool": name, "arguments": args, "step": state["steps"], **entry})
             new_messages.append({"role": "tool", "tool_call_id": tc["id"], "content": _tool_content(payload)})
         return {"messages": new_messages, "trace": trace}

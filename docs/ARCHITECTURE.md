@@ -14,8 +14,8 @@ Deviation from the original plan: recommendations are computed on demand (determ
 
 1. Hard constraints become SQL predicates (active status, location, employment type, work mode, experience, salary, skills, freshness). Unknown salary is kept (it cannot be verified against a constraint); known-too-low is dropped.
 2. Keyword: `plainto_tsquery` lexemes OR-ed, ranked by `ts_rank_cd` (title weighted over company over description).
-3. Vector: local MiniLM embedding of the query, cosine distance on pgvector, similarity floor 0.2 to avoid "nearest but unrelated".
-4. Fusion: Reciprocal Rank Fusion (k=60) over the two ranked lists. Rank-based, so no score normalisation is needed.
+3. Vector: local MiniLM embedding of the query, cosine distance on pgvector. No absolute similarity floor (it emptied legitimate paraphrase searches); matches below half the best similarity are trimmed. Each job is embedded as *title + required skills + first 300 characters* (stamped with a text-format version so format changes trigger re-embedding).
+4. Fusion: weighted Reciprocal Rank Fusion (k=60; keyword 0.5, vector 1.0) over the two ranked lists. Rank-based, so no score normalisation is needed. The weights were chosen from measurements (see docs/EVALUATION.md).
 5. Optional cross-encoder rerank of the top N (disabled unless `ENABLE_RERANK=true`).
 6. Pagination over the fused pool (cap 100 candidates per retriever). Latency per stage is returned and logged.
 
@@ -34,6 +34,8 @@ Hard exclusions (excluded company / work mode / location / employment type / key
 ## Agent (`app/agents`)
 
 LangGraph state graph: `agent` (Groq chat with tool schemas) → conditional → `tools` (execute each call) → back to `agent`; a `limit` node ends runaway loops after `max_steps` and answers each pending tool call with a `step_limit` error so history stays valid. State (messages, steps, trace, usage) is checkpointed in Postgres per thread, so conversations survive restarts (tested with a fresh service and connection pool). The history sent to the model is windowed and repaired so every tool call has a reply.
+
+Reliability measures found necessary with the real model: tool schemas are flat, enumerated and token-compacted (no pydantic titles/nullable wrappers); if Groq rejects a tool call (HTTP 400 `tool_use_failed`) the agent retries up to twice with transient feedback and otherwise answers honestly that nothing was changed; the system prompt (~540 tokens) carries a tool-choice policy and is kept small because the plan allows only ~8K tokens/minute; older tool outputs are shrunk in history; 429s get a larger retry budget honouring `retry-after`; trace entries keep (truncated) tool outputs for auditing.
 
 Tools (Pydantic in/out, `extra=forbid`): `search_jobs`, `get_job_details`, `get_candidate_profile`, `update_preferences`, `get_recommendations`, `get_job_match`, `save_job`, `get_saved_jobs`, `create_resume_tailoring_draft`. **No tool accepts a user id**; the acting user comes from the authenticated request. Each call has a timeout, errors become structured results (`invalid_arguments`, `not_found`, `timeout`, `invalid_output`, `internal_error`) and are fed back to the model; the API returns the full trace so UIs show what actually ran. Job and resume text reaches the model only inside `untrusted_*` fields with a notice, and the system prompt states that such text is data.
 

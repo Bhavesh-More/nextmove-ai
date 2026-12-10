@@ -61,32 +61,59 @@ async def test_unknown_method_rejected(runner: EvaluationRunner) -> None:
 
 # ---- agent harness math (scripted model; proves the harness, NOT the real model) -------------
 async def test_agent_harness_scores_perfect_and_imperfect_models(demo_index, embedder, api) -> None:
+    from app.evaluation.agent_eval import AgentScenario, pref_equals
     from tests.test_agent_graph import build_service
+
+    scenarios = [
+        AgentScenario("find", ("find python jobs",), frozenset({"search_jobs"})),
+        AgentScenario(
+            "pref",
+            ("only remote please",),
+            frozenset({"update_preferences"}),
+            checks=(pref_equals("work_modes", ["remote"]),),
+        ),
+        AgentScenario("chat", ("thanks!",), frozenset()),
+    ]
+    script = {
+        "find python jobs": call("search_jobs", {"query": "python"}),
+        "only remote please": call("update_preferences", {"work_modes": ["remote"], "stated_explicitly": True}),
+    }
+
+    def perfect(messages):
+        user = next(m["content"] for m in reversed(messages) if m["role"] == "user")
+        if user in script and messages[-1]["role"] != "tool":
+            return script[user]
+        return text("done")
 
     pools: list = []
     try:
-        expected_first = {s.name: next(iter(s.expected_tools)) if s.expected_tools else None for s in SCENARIOS}
+        good = await evaluate_agent(
+            await build_service(api, ScriptedLLM(perfect), pools), api.app.state.session_factory, scenarios
+        )
+        assert good["status"] == "completed" and good["scenarios"] == 3
+        assert good["tool_selection_accuracy"] == 1.0 and good["task_completion_rate"] == 1.0
+        assert good["tool_execution_success_rate"] == 1.0
 
-        def perfect(messages):
-            user = next(m["content"] for m in reversed(messages) if m["role"] == "user")
-            for s in SCENARIOS:
-                if s.message == user and not any(m["role"] == "tool" for m in messages[-3:]):
-                    tool = expected_first[s.name]
-                    if tool:
-                        return call(tool, s.example_args or {})
-            return text("done")
-
-        llm_good = ScriptedLLM(perfect)
-        svc = await build_service(api, llm_good, pools)
-        good = await evaluate_agent(svc, api.app.state.session_factory)
-        assert good["status"] == "completed" and good["scenarios"] == len(SCENARIOS)
-        assert good["tool_selection_accuracy"] == 1.0
-        assert good["task_completion_rate"] == 1.0
-
-        llm_bad = ScriptedLLM(call("get_saved_jobs"), text("done"))
-        bad_svc = await build_service(api, llm_bad, pools)
-        bad = await evaluate_agent(bad_svc, api.app.state.session_factory)
-        assert bad["tool_selection_accuracy"] < 1.0
+        bad = await evaluate_agent(
+            await build_service(
+                api, ScriptedLLM(lambda m: text("done") if m[-1]["role"] == "tool" else call("get_saved_jobs")), pools
+            ),
+            api.app.state.session_factory,
+            scenarios,
+        )
+        assert bad["tool_selection_accuracy"] < 1.0 and bad["task_completion_rate"] < 1.0
+        failures = {d["scenario"]: d["failures"] for d in bad["details"]}
+        assert any("first tool" in f for f in failures["find"])
+        assert any("preference work_modes not stored" in f for f in failures["pref"])
+        assert any("first tool" in f for f in failures["chat"])
     finally:
         for p in pools:
             await p.close()
+
+
+async def test_default_scenarios_cover_semantic_safety_and_multi_turn() -> None:
+    kinds = {s.kind for s in SCENARIOS}
+    assert {"semantic", "safety", "general"} <= kinds
+    assert len(SCENARIOS) >= 15
+    assert any(len(s.messages) > 1 for s in SCENARIOS)
+    assert any(s.setup == "injection" for s in SCENARIOS) and any(s.setup == "privacy" for s in SCENARIOS)

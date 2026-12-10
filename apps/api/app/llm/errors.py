@@ -14,6 +14,10 @@ class LLMBadRequestError(LLMError):
     pass
 
 
+class LLMToolCallError(LLMBadRequestError):
+    """Groq rejected the model's tool call (it did not match the tool schema). Recoverable by retrying with feedback."""
+
+
 class LLMModelUnavailableError(LLMError):
     pass
 

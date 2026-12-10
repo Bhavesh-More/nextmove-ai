@@ -82,6 +82,10 @@ async def test_search_jobs_filters_and_limit(api, registry, demo_index) -> None:
     assert 0 < len(jobs) <= 3
     assert all(j["employment_type"] == "internship" for j in jobs)
     assert {"id", "title", "company", "required_skills"} <= set(jobs[0])
+    assert all(
+        isinstance(j["match_score"], int) and 0 <= j["match_score"] <= 100 for j in jobs
+    )  # personalised fit, from the scorer
+    assert all("excluded" in j for j in jobs)
     too_many = await run(registry, ctx, "search_jobs", {"query": "x", "limit": 500})
     assert not too_many.ok and too_many.error["code"] == "invalid_arguments"
 
@@ -122,34 +126,41 @@ async def test_candidate_profile_is_scoped_to_calling_user(api, registry) -> Non
     assert pb.output["headline"] != "A-person" and pb.output["skills"] == []
 
 
-async def test_update_preferences_reports_per_item_outcome(api, registry) -> None:
+async def test_update_preferences_flat_schema_reports_per_field_outcome(api, registry) -> None:
     ctx = await make_ctx(api)
-    out = await run(registry, ctx, "update_preferences", {
-        "preferences": [{"key": "work_modes", "value": ["remote"]}, {"key": "salary_min", "value": -1},
-                        {"key": "nonsense", "value": 1}], "stated_explicitly": True})  # fmt: skip
+    out = await run(
+        registry, ctx, "update_preferences", {"work_modes": ["remote"], "salary_min": -1, "stated_explicitly": True}
+    )
     assert out.ok
     by_key = {r["key"]: r for r in out.output["results"]}
     assert by_key["work_modes"]["applied"] is True
     assert by_key["salary_min"]["applied"] is False and by_key["salary_min"]["reason"]
-    assert by_key["nonsense"]["applied"] is False
     prefs = await ctx.services.prefs.get_all(ctx.user_id)
     assert prefs["work_modes"].value == ["remote"] and prefs["work_modes"].source == "agent"
 
 
+async def test_update_preferences_schema_is_flat_and_enumerated(registry) -> None:
+    spec = next(s for s in registry.groq_specs() if s["function"]["name"] == "update_preferences")
+    props = spec["function"]["parameters"]["properties"]
+    assert {"work_modes", "salary_min", "excluded_companies", "preferred_locations", "stated_explicitly"} <= set(props)
+    assert "preferences" not in props  # no nested key/value list for the model to get wrong
+    assert "remote" in str(props["work_modes"])  # allowed values are visible to the model
+
+
+async def test_update_preferences_rejects_unknown_fields_and_empty_calls(api, registry) -> None:
+    ctx = await make_ctx(api)
+    bad = await run(registry, ctx, "update_preferences", {"favourite_colour": "green", "stated_explicitly": True})
+    assert not bad.ok and bad.error["code"] == "invalid_arguments"
+    empty = await run(registry, ctx, "update_preferences", {"stated_explicitly": True})
+    assert not empty.ok and empty.error["code"] == "invalid_arguments"
+    wrong_enum = await run(registry, ctx, "update_preferences", {"work_modes": ["moon"], "stated_explicitly": True})
+    assert not wrong_enum.ok and wrong_enum.error["code"] == "invalid_arguments"
+
+
 async def test_inferred_preference_cannot_override_explicit(api, registry) -> None:
     ctx = await make_ctx(api)
-    await run(
-        registry,
-        ctx,
-        "update_preferences",
-        {"preferences": [{"key": "work_modes", "value": ["hybrid"]}], "stated_explicitly": True},
-    )
-    out = await run(
-        registry,
-        ctx,
-        "update_preferences",
-        {"preferences": [{"key": "work_modes", "value": ["remote"]}], "stated_explicitly": False},
-    )
+    await run(registry, ctx, "update_preferences", {"work_modes": ["hybrid"], "stated_explicitly": True})
+    out = await run(registry, ctx, "update_preferences", {"work_modes": ["remote"], "stated_explicitly": False})
     assert out.ok and out.output["results"][0]["applied"] is False
     assert (await ctx.services.prefs.get_all(ctx.user_id))["work_modes"].value == ["hybrid"]
 
@@ -211,3 +222,58 @@ async def test_timeout_internal_error_and_invalid_output_are_contained(api) -> N
     assert not e.ok and e.error["code"] == "internal_error" and "secret" not in e.error["message"]
     o = await reg.execute(ctx, "bad", {})
     assert not o.ok and o.error["code"] == "invalid_output"
+
+
+def _walk(node):
+    if isinstance(node, dict):
+        yield node
+        for v in node.values():
+            yield from _walk(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _walk(v)
+
+
+def test_tool_schemas_are_token_efficient(registry) -> None:
+    import json
+
+    specs = registry.groq_specs()
+    # pydantic's per-property "title" noise and nullable anyOf wrappers are stripped
+    assert not any(
+        "title" in p for spec in specs for p in spec["function"]["parameters"].get("properties", {}).values()
+    )
+    for n in _walk([s["function"]["parameters"] for s in specs]):
+        if "anyOf" in n:
+            assert not any(opt.get("type") == "null" for opt in n["anyOf"]), "nullable wrapper left in schema"
+    size = len(json.dumps(specs, separators=(",", ":")))
+    assert size <= 4600, (
+        f"tool schemas are {size} chars (~{size // 4} tokens); keep them compact for rate-limited plans"
+    )
+
+
+def test_optional_fields_stay_optional_after_compaction(registry) -> None:
+    spec = next(s for s in registry.groq_specs() if s["function"]["name"] == "update_preferences")
+    params = spec["function"]["parameters"]
+    assert params["required"] == ["stated_explicitly"]
+    assert params["additionalProperties"] is False
+    assert params["properties"]["salary_min"]["type"] == "integer"
+    assert params["properties"]["work_modes"]["type"] == "array"
+
+
+def test_search_filters_are_documented_as_explicit_user_constraints_only(registry) -> None:
+    spec = next(s for s in registry.groq_specs() if s["function"]["name"] == "search_jobs")
+    props = spec["function"]["parameters"]["properties"]
+    assert "only if the user" in props["location"]["description"].lower()
+    assert "when the user asks" in props["employment_type"]["description"].lower()
+    assert "when the user asks" in props["work_mode"]["description"].lower()
+    assert (
+        "profile" in props["location"]["description"].lower()
+    )  # explicit warning against copying the profile location
+
+
+async def test_search_results_are_lean_and_details_carry_the_rest(api, registry, demo_index) -> None:
+    ctx = await make_ctx(api)
+    brief = (await run(registry, ctx, "search_jobs", {"query": "python backend", "limit": 1})).output["jobs"][0]
+    assert "preferred_skills" not in brief  # keeps tool outputs (and token cost) small
+    detail = await run(registry, ctx, "get_job_details", {"job_id": brief["id"]})
+    assert "preferred_skills" in detail.output

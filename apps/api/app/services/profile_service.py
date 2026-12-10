@@ -42,6 +42,9 @@ async def replace_profile(session: AsyncSession, user_id: uuid.UUID, data: Profi
     profile.career_interests = list(dict.fromkeys(data.career_interests))
     profile.certifications = data.certifications
     profile.projects = data.projects
+    # Delete old rows first: otherwise SQLAlchemy may INSERT a same-named skill before the DELETE (unique violation).
+    profile.skills.clear()
+    await session.flush()
     profile.skills = _dedupe_skills([s.name for s in data.skills], "user")
     profile.experience = [CandidateExperience(position=i, **e.model_dump()) for i, e in enumerate(data.experience)]
     profile.education = [CandidateEducation(position=i, **e.model_dump()) for i, e in enumerate(data.education)]

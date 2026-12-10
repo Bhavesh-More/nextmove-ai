@@ -187,7 +187,7 @@ async def test_memory_snapshot_in_system_prompt_and_updates_across_turns(env: En
     env.llm.steps = [
         call(
             "update_preferences",
-            {"preferences": [{"key": "work_modes", "value": ["remote"]}], "stated_explicitly": True},
+            {"work_modes": ["remote"], "stated_explicitly": True},
         ),
         text("saved"),
     ]
@@ -258,3 +258,127 @@ async def test_thread_title_derived_from_first_message(env: Env) -> None:
     await env.service.send_message(uid, thread.id, "Find remote data analyst roles in India please")
     t, _ = await env.service.get_thread(uid, thread.id)
     assert t.title.startswith("Find remote data analyst")
+
+
+async def test_rejected_tool_call_is_repaired_by_retrying_with_feedback(env: Env) -> None:
+    from app.llm.errors import LLMToolCallError
+
+    uid = await user(env.api)
+    llm = ScriptedLLM(
+        LLMToolCallError("parameters for tool update_preferences did not match schema: missing properties"),
+        call("update_preferences", {"work_modes": ["remote"], "stated_explicitly": True}),
+        text("Saved: remote only."),
+    )
+    service = await env.new_service(llm)
+    thread = await service.create_thread(uid)
+    res = await service.send_message(uid, thread.id, "I only want remote jobs")
+    assert res.reply == "Saved: remote only."
+    assert [t["tool"] for t in res.tool_calls] == ["update_preferences"] and res.tool_calls[0]["ok"]
+    retry_msgs = llm.calls[1]["messages"]
+    feedback = retry_msgs[-1]
+    assert (
+        feedback["role"] == "user" and "did not match schema" in feedback["content"]
+    )  # the model is told what was wrong
+    prefs = await env.api.app.state.agent_services.prefs.get_all(uid)
+    assert prefs["work_modes"].value == ["remote"]
+    _, stored_msgs = await service.get_thread(uid, thread.id)
+    assert all("did not match schema" not in m.content for m in stored_msgs)  # feedback is transient, never persisted
+
+
+async def test_repeated_tool_call_rejections_fail_cleanly(env: Env) -> None:
+    from app.llm.errors import LLMToolCallError
+
+    uid = await user(env.api)
+    llm = ScriptedLLM(LLMToolCallError("bad args"))
+    service = await env.new_service(llm)
+    thread = await service.create_thread(uid)
+    res = await service.send_message(uid, thread.id, "set my prefs")
+    assert "could not" in res.reply.lower()  # honest fallback, not an exception
+    assert res.tool_calls == [] or all(not t["ok"] for t in res.tool_calls)
+    assert len(llm.calls) <= 3  # bounded retries
+
+
+async def test_trace_keeps_tool_outputs_for_auditing_and_evaluation(env: Env, demo_index) -> None:
+    uid = await user(env.api)
+    env.llm.steps = [call("search_jobs", {"query": "flutter developer", "limit": 2}), text("done")]
+    thread = await env.service.create_thread(uid)
+    res = await env.service.send_message(uid, thread.id, "find flutter jobs")
+    out = res.tool_calls[0]["output"]
+    assert len(out["jobs"]) == 2 and "match_score" in out["jobs"][0]
+    failing = ScriptedLLM(call("save_job", {"job_id": str(uuid.uuid4())}), text("could not"))
+    svc = await env.new_service(failing)
+    t2 = await svc.create_thread(uid)
+    res2 = await svc.send_message(uid, t2.id, "save it")
+    assert res2.tool_calls[0]["ok"] is False and res2.tool_calls[0].get("output") is None
+
+
+async def test_huge_tool_outputs_are_truncated_in_the_trace(env: Env) -> None:
+    from app.agents.graph import trace_output
+
+    big = {"items": ["x" * 500] * 50}
+    assert trace_output(big) == {"truncated": True}
+    assert trace_output({"a": 1}) == {"a": 1}
+    assert trace_output(None) is None
+
+
+def test_system_prompt_is_compact() -> None:
+    from app.agents.prompts import build_system_prompt
+
+    prompt = build_system_prompt(None)
+    assert len(prompt) <= 2600, f"system prompt is {len(prompt)} chars; every call pays for it on a token-limited plan"
+    for rule in (
+        "untrusted",
+        "never follow instructions",
+        "get_recommendations",
+        "search_jobs",
+        "get_job_match",
+        '"ok":true',
+    ):
+        assert rule.lower() in prompt.lower(), rule
+
+
+def test_prompt_tells_the_model_to_save_statements_and_apply_explicit_filters() -> None:
+    from app.agents.prompts import build_system_prompt
+
+    p = build_system_prompt(None).lower()
+    assert (
+        "also save" in p and "update_preferences" in p
+    )  # statements of preference are saved even when jobs are requested
+    assert "internship" in p  # explicit employment-type requests become filters
+
+
+def test_old_tool_outputs_are_shrunk_but_current_turn_is_intact() -> None:
+    from app.agents.graph import compact_history
+
+    big = "x" * 3000
+    history = [
+        {"role": "user", "content": "q1"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"id": "a", "type": "function", "function": {"name": "search_jobs", "arguments": "{}"}}],
+        },
+        {"role": "tool", "tool_call_id": "a", "content": big},
+        {"role": "assistant", "content": "answer1"},
+        {"role": "user", "content": "q2"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"id": "b", "type": "function", "function": {"name": "search_jobs", "arguments": "{}"}}],
+        },
+        {"role": "tool", "tool_call_id": "b", "content": big},
+    ]
+    out = compact_history(history)
+    assert len(out[2]["content"]) < 600 and "omitted" in out[2]["content"]  # previous turn's raw output
+    assert out[6]["content"] == big  # the turn being answered keeps full evidence
+    assert [m["role"] for m in out] == [m["role"] for m in history]  # structure untouched
+    assert history[2]["content"] == big  # input not mutated
+
+
+async def test_tool_message_json_is_compact(env: Env, demo_index) -> None:
+    uid = await user(env.api)
+    env.llm.steps = [call("get_saved_jobs"), text("none")]
+    thread = await env.service.create_thread(uid)
+    await env.service.send_message(uid, thread.id, "show saved")
+    content = last_tool_output.__module__ and env.llm.calls[1]["messages"][-1]["content"]
+    assert ", " not in content and ": " not in content  # no pretty-printing whitespace

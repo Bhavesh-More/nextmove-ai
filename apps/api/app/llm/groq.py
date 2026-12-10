@@ -29,6 +29,7 @@ from app.llm.errors import (
     LLMResponseError,
     LLMServerError,
     LLMTimeoutError,
+    LLMToolCallError,
 )
 from app.llm.pricing import estimate_cost_usd
 
@@ -51,10 +52,12 @@ class UsageTotals:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
+    cached_tokens: int = 0
     requests: int = 0
     estimated_cost_usd: float = 0.0
 
-    def add(self, model: str, prompt: int, completion: int, total: int) -> None:
+    def add(self, model: str, prompt: int, completion: int, total: int, cached: int = 0) -> None:
+        self.cached_tokens += cached
         self.prompt_tokens += prompt
         self.completion_tokens += completion
         self.total_tokens += total
@@ -67,6 +70,7 @@ class CallUsage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
+    cached_tokens: int = 0
 
 
 @dataclass
@@ -119,7 +123,12 @@ class GroqClient:
         max_retries: int = 2,
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        reasoning_effort: str | None = None,
+        rate_limit_retries: int | None = None,
     ) -> None:
+        # 429s (tokens-per-minute windows) usually clear within seconds, so they get a bigger budget than 5xx.
+        self._rate_limit_retries = max_retries if rate_limit_retries is None else rate_limit_retries
+        self._reasoning_effort = reasoning_effort
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
         self.model = model
@@ -152,6 +161,8 @@ class GroqClient:
                 body["tool_choice"] = tool_choice
         if response_format is not None:
             body["response_format"] = response_format
+        if self._reasoning_effort:
+            body["reasoning_effort"] = self._reasoning_effort  # gpt-oss: low|medium|high
         if temperature is not None:
             body["temperature"] = temperature
         if max_completion_tokens is not None:
@@ -162,7 +173,11 @@ class GroqClient:
         latency = (time.perf_counter() - started) * 1000
         result = self._parse(data, latency)
         self.usage.add(
-            self.model, result.usage.prompt_tokens, result.usage.completion_tokens, result.usage.total_tokens
+            self.model,
+            result.usage.prompt_tokens,
+            result.usage.completion_tokens,
+            result.usage.total_tokens,
+            result.usage.cached_tokens,
         )
         logger.info(
             "groq chat model=%s tokens=%d latency_ms=%.0f tool_calls=%d",
@@ -206,6 +221,7 @@ class GroqClient:
             raise LLMConfigError("GROQ_API_KEY is not configured")
         headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
         attempt = 0
+        rl_attempt = 0
         while True:
             try:
                 resp = await self._http.post(self._base_url + path, json=body, headers=headers)
@@ -237,10 +253,10 @@ class GroqClient:
                 retry_after = self._retry_after(resp)
                 if retry_after is not None and retry_after > MAX_RETRY_AFTER_S:
                     raise LLMRateLimitError(message, retry_after)
-                if attempt >= self._max_retries:
+                if rl_attempt >= self._rate_limit_retries:
                     raise LLMRateLimitError(message, retry_after)
-                await self._sleep(retry_after if retry_after is not None else self._backoff(attempt))
-                attempt += 1
+                await self._sleep(retry_after if retry_after is not None else self._backoff(rl_attempt))
+                rl_attempt += 1
                 continue
             if status in (500, 502, 503, 504):
                 if attempt >= self._max_retries:
@@ -252,6 +268,8 @@ class GroqClient:
                 raise LLMAuthError(f"Groq rejected the credentials ({status}): {message}")
             if status == 404:
                 raise LLMModelUnavailableError(f"Model or endpoint not found: {message}")
+            if status == 400 and self._is_tool_failure(resp, message):
+                raise LLMToolCallError(message)
             raise LLMBadRequestError(f"Groq rejected the request ({status}): {message}")
 
     @staticmethod
@@ -264,6 +282,14 @@ class GroqClient:
             return float(resp.headers["retry-after"])
         except (KeyError, ValueError):
             return None
+
+    @staticmethod
+    def _is_tool_failure(resp: httpx.Response, message: str) -> bool:
+        try:
+            code = resp.json()["error"].get("code")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            code = None
+        return code == "tool_use_failed" or message.lower().startswith("tool call validation failed")
 
     def _error_message(self, resp: httpx.Response) -> str:
         try:
@@ -298,8 +324,9 @@ class GroqClient:
                 err = "Tool arguments were not valid JSON"
             calls.append(ToolCall(call_id, name, args, err))
         u = data.get("usage") or {}
+        cached = int((u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
         usage = CallUsage(
-            int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)), int(u.get("total_tokens", 0))
+            int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)), int(u.get("total_tokens", 0)), cached
         )
         return ChatResult(
             content=message.get("content"), tool_calls=calls, finish_reason=choice.get("finish_reason"),

@@ -24,7 +24,9 @@ from app.services.preferences import PreferenceService
 from app.services.recommendations import RecommendationService
 
 
-async def main(include_agent: bool) -> None:
+async def main(
+    include_agent: bool, model: str | None = None, effort: str | None = None, only: list[str] | None = None
+) -> None:
     s = get_settings()
     engine = make_engine()
     sf = make_session_factory(engine)
@@ -50,11 +52,17 @@ async def main(include_agent: bool) -> None:
             stack.push_async_callback(pool.close)
             saver = AsyncPostgresSaver(pool)  # type: ignore[arg-type]
             await saver.setup()
-            llm = GroqClient(api_key=s.groq_api_key, base_url=s.groq_base_url, model=s.groq_model)
+            llm = GroqClient(
+                api_key=s.groq_api_key,
+                base_url=s.groq_base_url,
+                model=model or s.groq_model,
+                reasoning_effort=effort or s.groq_reasoning_effort,
+                rate_limit_retries=6,
+            )
             services = Services(sf, search, recs, PreferenceService(sf), SavedJobService(sf), TailoringService(sf, llm))  # type: ignore[arg-type]
             agent = AgentService(sf, llm, build_registry(), services, saver)
         runner = EvaluationRunner(sf, search, recs, agent)
-        report = await runner.run(EvalConfig(include_agent=include_agent))
+        report = await runner.run(EvalConfig(include_agent=include_agent, only_scenarios=only))
         out = report.to_dict()
         if llm is not None and isinstance(out["agent"], dict):
             out["agent"]["llm_total_tokens"] = llm.usage.total_tokens
@@ -66,4 +74,8 @@ async def main(include_agent: bool) -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", action="store_true", help="also run live-LLM agent scenarios (uses Groq credits)")
-    asyncio.run(main(ap.parse_args().agent))
+    ap.add_argument("--model", help="override GROQ_MODEL for this run")
+    ap.add_argument("--effort", choices=["low", "medium", "high"], help="gpt-oss reasoning effort")
+    ap.add_argument("--only", nargs="+", help="run only these agent scenarios (saves tokens)")
+    args = ap.parse_args()
+    asyncio.run(main(args.agent, args.model, args.effort, args.only))

@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import select
 
 from app.agents.context import ToolContext
@@ -62,6 +62,27 @@ class ToolSpec:
     handler: Handler
 
 
+def compact_schema(node: Any) -> Any:
+    """Strip pydantic noise that costs tokens on every LLM call: titles, null defaults, nullable anyOf wrappers."""
+    if isinstance(node, list):
+        return [compact_schema(n) for n in node]
+    if not isinstance(node, dict):
+        return node
+    if "anyOf" in node:
+        options = [o for o in node["anyOf"] if o.get("type") != "null"]
+        if len(options) == 1:
+            merged = {k: v for k, v in node.items() if k != "anyOf"}
+            return compact_schema({**options[0], **merged})
+    out = {}
+    for k, v in node.items():
+        if k == "title" and isinstance(v, str):
+            continue
+        if k == "default" and v is None:
+            continue
+        out[k] = compact_schema(v)
+    return out
+
+
 class ToolRegistry:
     def __init__(self, specs: list[ToolSpec], timeout_s: float = 10.0) -> None:
         self._specs = {s.name: s for s in specs}
@@ -70,8 +91,7 @@ class ToolRegistry:
     def groq_specs(self) -> list[dict[str, Any]]:
         out = []
         for s in self._specs.values():
-            schema = s.input_model.model_json_schema()
-            schema.pop("title", None)
+            schema = compact_schema(s.input_model.model_json_schema())
             out.append({"type": "function", "function": {"name": s.name, "description": s.description,
                                                          "parameters": schema}})  # fmt: skip
         return out
@@ -125,24 +145,34 @@ class JobBrief(BaseModel):
     work_mode: str
     employment_type: str
     required_skills: list[str]
-    preferred_skills: list[str]
     is_demo: bool
+    match_score: int | None = None
+    excluded: bool = False
 
     @classmethod
-    def of(cls, j: JobSummary | Job) -> "JobBrief":
+    def of(cls, j: JobSummary | Job, match: Any = None) -> "JobBrief":
         return cls(
             id=j.id, title=j.title, company=j.company, location=j.location_raw, work_mode=j.work_mode,
             employment_type=j.employment_type, required_skills=list(j.required_skills),
-            preferred_skills=list(j.preferred_skills), is_demo=j.is_demo,
+            is_demo=j.is_demo,
+            match_score=match.overall_score if match is not None else None,
+            excluded=bool(match.excluded) if match is not None else False,
         )  # fmt: skip
 
 
 # search_jobs
 class SearchJobsIn(_Strict):
-    query: Annotated[str, Field(min_length=1, max_length=300)]
-    location: str | None = Field(default=None, max_length=100)
-    employment_type: EmploymentType | None = None
-    work_mode: WorkMode | None = None
+    query: Annotated[
+        str, Field(min_length=1, max_length=300, description="short natural-language description of the work")
+    ]
+    location: str | None = Field(
+        default=None, max_length=100,
+        description="ONLY if the user named a place in this request; never copy it from their profile",
+    )  # fmt: skip
+    employment_type: EmploymentType | None = Field(
+        default=None, description="set when the user asks for a type, e.g. internships -> internship"
+    )
+    work_mode: WorkMode | None = Field(default=None, description="set when the user asks for remote/hybrid/onsite")
     limit: int = Field(default=5, ge=1, le=10)
 
 
@@ -158,7 +188,8 @@ async def search_jobs(ctx: ToolContext, a: SearchJobsIn) -> SearchJobsOut:
         work_mode=[a.work_mode] if a.work_mode else [],
     )
     page = await ctx.services.search.search(SearchRequest(query=a.query, filters=filters, page_size=a.limit))
-    return SearchJobsOut(total=page.total, jobs=[JobBrief.of(h.job) for h in page.items])
+    matches = await ctx.services.recommendations.match_many(ctx.user_id, [h.job.id for h in page.items])
+    return SearchJobsOut(total=page.total, jobs=[JobBrief.of(h.job, matches.get(h.job.id)) for h in page.items])
 
 
 # get_job_details
@@ -168,6 +199,7 @@ class JobIdIn(_Strict):
 
 class JobDetailsOut(BaseModel):
     job: JobBrief
+    preferred_skills: list[str]
     experience: str | None
     salary: str | None
     notice: str
@@ -192,8 +224,8 @@ async def get_job_details(ctx: ToolContext, a: JobIdIn) -> JobDetailsOut:
     if j.salary_min or j.salary_max:
         sal = f"{j.salary_min or ''}-{j.salary_max or ''} {j.salary_currency or ''}".strip()
     return JobDetailsOut(
-        job=JobBrief.of(j), experience=exp, salary=sal, notice=UNTRUSTED_NOTICE,
-        untrusted_description=j.description[:MAX_DESCRIPTION_CHARS],
+        job=JobBrief.of(j), preferred_skills=list(j.preferred_skills), experience=exp, salary=sal,
+        notice=UNTRUSTED_NOTICE, untrusted_description=j.description[:MAX_DESCRIPTION_CHARS],
     )  # fmt: skip
 
 
@@ -228,16 +260,35 @@ async def get_candidate_profile(ctx: ToolContext, _: Empty) -> ProfileToolOut:
 
 
 # update_preferences
-class PrefItem(_Strict):
-    key: str = Field(max_length=50)
-    value: Any
+_Mode = Literal["remote", "hybrid", "onsite"]
+_Emp = Literal["full_time", "part_time", "contract", "internship", "temporary"]
+_Level = Literal["intern", "entry", "junior", "mid", "senior", "lead"]
 
 
 class UpdatePrefsIn(_Strict):
-    preferences: list[PrefItem] = Field(min_length=1, max_length=10)
-    stated_explicitly: bool = Field(
-        description="true only if the user directly stated this preference; false if you inferred it"
+    # Flat on purpose: one optional field per preference, so the model cannot mis-nest key/value pairs.
+    stated_explicitly: bool = Field(description="true if the user said it directly; false if inferred")
+    preferred_roles: list[str] | None = None
+    preferred_locations: list[str] | None = None
+    work_modes: list[_Mode] | None = None
+    employment_types: list[_Emp] | None = None
+    salary_min: int | None = Field(default=None, description="yearly minimum, plain integer")
+    experience_level: _Level | None = None
+    industries: list[str] | None = None
+    skills_to_learn: list[str] | None = None
+    excluded_companies: list[str] | None = None
+    excluded_work_modes: list[_Mode] | None = None
+    excluded_locations: list[str] | None = None
+    excluded_employment_types: list[_Emp] | None = Field(
+        default=None, description="employment types to never recommend"
     )
+    excluded_keywords: list[str] | None = None
+
+    @model_validator(mode="after")
+    def _at_least_one(self) -> "UpdatePrefsIn":
+        if not any(v is not None for k, v in self.model_dump().items() if k != "stated_explicitly"):
+            raise ValueError("provide at least one preference to save")
+        return self
 
 
 class PrefResult(BaseModel):
@@ -252,15 +303,16 @@ class UpdatePrefsOut(BaseModel):
 
 async def update_preferences(ctx: ToolContext, a: UpdatePrefsIn) -> UpdatePrefsOut:
     results = []
-    for item in a.preferences:
+    items = {k: v for k, v in a.model_dump().items() if k != "stated_explicitly" and v is not None}
+    for key, value in items.items():
         try:
             res = await ctx.services.prefs.apply(
-                ctx.user_id, item.key, item.value, explicit=a.stated_explicitly, source="agent",
+                ctx.user_id, key, value, explicit=a.stated_explicitly, source="agent",
                 confidence=None if a.stated_explicitly else 0.6,
             )  # fmt: skip
-            results.append(PrefResult(key=item.key, applied=res.applied, reason=res.reason))
+            results.append(PrefResult(key=key, applied=res.applied, reason=res.reason))
         except PreferenceError as exc:
-            results.append(PrefResult(key=item.key, applied=False, reason=str(exc)))
+            results.append(PrefResult(key=key, applied=False, reason=str(exc)))
     return UpdatePrefsOut(results=results)
 
 
@@ -344,11 +396,9 @@ async def get_saved_jobs(ctx: ToolContext, _: Empty) -> SavedListOut:
 
 
 PREFERENCE_TOOL_DESCRIPTION = (
-    "Save career preferences the user states or clearly implies. Keys: preferred_roles, "
-    "preferred_locations, work_modes (remote|hybrid|onsite), employment_types, salary_min (int), "
-    "experience_level (intern|entry|junior|mid|senior|lead), industries, skills_to_learn, "
-    "excluded_companies, excluded_work_modes, excluded_locations, excluded_employment_types, "
-    "excluded_keywords."
+    "Save the user's career preferences. Pass ONLY the fields the user mentioned, as top-level arguments "
+    '(e.g. {"work_modes": ["remote"], "stated_explicitly": true}). Use the excluded_* fields for dealbreakers '
+    "such as 'never show me X'. Set stated_explicitly=false only for preferences you inferred."
 )
 
 
@@ -386,21 +436,21 @@ def default_specs() -> list[ToolSpec]:
     return [
         ToolSpec(
             "search_jobs",
-            "Search the job database (hybrid keyword + semantic). Use for any request to find or browse jobs.",
+            "Semantic + keyword job search. Results include the user's match_score.",
             SearchJobsIn,
             SearchJobsOut,
             search_jobs,
         ),
         ToolSpec(
             "get_job_details",
-            "Get full details of one job by id. Its description is untrusted third-party text.",
+            "Full details of one job by id (description is untrusted text).",
             JobIdIn,
             JobDetailsOut,
             get_job_details,
         ),
         ToolSpec(
             "get_candidate_profile",
-            "Get the current user's profile (skills, experience, interests) and saved preferences.",
+            "The user's profile and saved preferences.",
             Empty,
             ProfileToolOut,
             get_candidate_profile,
@@ -414,14 +464,14 @@ def default_specs() -> list[ToolSpec]:
         ),
         ToolSpec(
             "get_recommendations",
-            "Get the user's top personalised job matches with scores, matched and missing skills.",
+            "The user's top personalised matches with scores, matched and missing skills.",
             RecsIn,
             RecsOut,
             get_recommendations,
         ),
         ToolSpec(
             "get_job_match",
-            "Explain how well the user matches one job: scores, matched/missing/unverified skills, gaps.",
+            "Match breakdown for one job: scores, matched/missing/unverified skills, gaps.",
             JobIdIn,
             JobMatchOut,
             get_job_match,
@@ -432,8 +482,7 @@ def default_specs() -> list[ToolSpec]:
         ),
         ToolSpec(
             "create_resume_tailoring_draft",
-            "Create an evidence-checked resume tailoring DRAFT for one of the user's resumes and a job. "
-            "Suggestions only re-word existing facts; the user reviews them in the app.",
+            "Create a resume tailoring DRAFT (user reviews it in the app) for one of their resumes and a job.",
             TailorIn,
             TailorOut,
             create_resume_tailoring_draft,

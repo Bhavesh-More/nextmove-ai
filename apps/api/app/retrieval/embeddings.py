@@ -40,8 +40,21 @@ class SentenceTransformerEmbedder:
 
 _DEMO_HEADER = re.compile(r"^\[DEMONSTRATION LISTING[^\]]*\]\s*", re.IGNORECASE)
 
+# Bump when job_embedding_text changes: stored embeddings carry this stamp and are regenerated on mismatch.
+EMBEDDING_TEXT_VERSION = "fmt2"
+LEAD_CHARS = 300
+
+
+def embedding_stamp(model_name: str) -> str:
+    return f"{model_name}|{EMBEDDING_TEXT_VERSION}"
+
 
 def job_embedding_text(job: Job) -> str:
-    skills = ", ".join([*job.required_skills, *job.preferred_skills])
-    body = _DEMO_HEADER.sub("", job.description)
-    return f"{job.title}. Skills: {skills}. {body}"[:2000]
+    """Focused text: title + required skills + the lead of the description.
+
+    Measured on the benchmark (MiniLM, pure vector nDCG@10): title+all skills+full body 0.868,
+    title+required skills+first 300 chars 0.935. Long bodies and preferred skills dilute the vector.
+    """
+    body = " ".join(_DEMO_HEADER.sub("", job.description).split())[:LEAD_CHARS]
+    skills = ", ".join(job.required_skills)
+    return f"{job.title}. Skills: {skills}. {body}"

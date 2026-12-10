@@ -14,6 +14,7 @@ from app.llm.errors import (
     LLMResponseError,
     LLMServerError,
     LLMTimeoutError,
+    LLMToolCallError,
 )
 from app.llm.groq import GroqClient, to_strict_schema
 from app.llm.pricing import estimate_cost_usd
@@ -298,3 +299,75 @@ def test_settings_defaults_follow_spec() -> None:
     s = Settings(_env_file=None)
     assert s.groq_base_url == "https://api.groq.com/openai/v1"
     assert s.groq_model == "openai/gpt-oss-120b"
+
+
+async def test_server_side_tool_validation_failure_is_a_distinct_retryable_error() -> None:
+    body = {
+        "error": {
+            "message": "Tool call validation failed: parameters for tool x did not match schema",
+            "type": "invalid_request_error",
+            "code": "tool_use_failed",
+            "failed_generation": "<tool_call>...",
+        }
+    }
+    rec = Recorder(j(400, body))
+    c, _ = client(rec)
+    with pytest.raises(LLMToolCallError, match="did not match schema"):
+        await c.chat(MSGS, tools=[TOOL])
+    assert len(rec.requests) == 1  # not blindly retried at the HTTP layer
+
+
+async def test_plain_bad_request_is_not_a_tool_call_error() -> None:
+    c, _ = client(Recorder(j(400, {"error": {"message": "bad param"}})))
+    with pytest.raises(LLMBadRequestError) as ei:
+        await c.chat(MSGS)
+    assert not isinstance(ei.value, LLMToolCallError)
+
+
+async def test_cached_prompt_tokens_are_tracked_when_reported() -> None:
+    usage = {
+        "prompt_tokens": 1000,
+        "completion_tokens": 10,
+        "total_tokens": 1010,
+        "prompt_tokens_details": {"cached_tokens": 800},
+    }
+    c, _ = client(Recorder(j(200, ok_body(usage=usage))))
+    res = await c.chat(MSGS)
+    assert res.usage.cached_tokens == 800 and c.usage.cached_tokens == 800
+    plain, _ = client(Recorder(j(200, ok_body())))
+    assert (await plain.chat(MSGS)).usage.cached_tokens == 0
+
+
+async def test_reasoning_effort_is_only_sent_when_configured() -> None:
+    rec = Recorder(j(200, ok_body()))
+    c, _ = client(rec, reasoning_effort="low")
+    await c.chat(MSGS)
+    assert json.loads(rec.requests[0].content)["reasoning_effort"] == "low"
+    rec2 = Recorder(j(200, ok_body()))
+    c2, _ = client(rec2)
+    await c2.chat(MSGS)
+    assert "reasoning_effort" not in json.loads(rec2.requests[0].content)
+
+
+async def test_rate_limits_get_their_own_larger_retry_budget() -> None:
+    limited = j(429, {"error": {"message": "TPM"}}, {"retry-after": "4"})
+    rec = Recorder(limited, limited, limited, j(200, ok_body()))
+    c, sleeps = client(rec, max_retries=1, rate_limit_retries=4)
+    assert (await c.chat(MSGS)).content == "hello"
+    assert sleeps == [4.0, 4.0, 4.0] and len(rec.requests) == 4
+
+
+async def test_rate_limit_budget_is_still_bounded() -> None:
+    rec = Recorder(j(429, {"error": {"message": "TPM"}}, {"retry-after": "1"}))
+    c, _ = client(rec, max_retries=1, rate_limit_retries=2)
+    with pytest.raises(LLMRateLimitError):
+        await c.chat(MSGS)
+    assert len(rec.requests) == 3  # first try + 2 rate-limit retries
+
+
+async def test_server_errors_keep_the_smaller_budget() -> None:
+    rec = Recorder(j(503, {"error": {"message": "x"}}))
+    c, _ = client(rec, max_retries=1, rate_limit_retries=5)
+    with pytest.raises(LLMServerError):
+        await c.chat(MSGS)
+    assert len(rec.requests) == 2
