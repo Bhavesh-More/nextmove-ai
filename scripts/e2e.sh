@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 API_PORT=${API_PORT:-8010}
-WEB_PORT=${WEB_PORT:-3000}
+WEB_PORT=${WEB_PORT:-3010}
 PIDS=()
 cleanup() {
   for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done

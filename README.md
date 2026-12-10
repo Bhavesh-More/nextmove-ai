@@ -61,7 +61,7 @@ See [.env.example](.env.example). Key ones: `DATABASE_URL`, `REDIS_URL`, `GROQ_A
 ```bash
 npm run setup          # install, start Postgres+Redis, migrate, load + embed demo jobs (first time only)
 npm run dev            # web + API + Celery worker together (starts Postgres/Redis first if they are down)
-npm run dev:web        # just the Next.js app            (WEB_PORT, default 3000)
+npm run dev:web        # just the Next.js app            (WEB_PORT, default 3010 -> http://localhost:3010)
 npm run dev:api        # just the FastAPI server         (API_PORT, default 8010; CORS follows WEB_PORT)
 npm run dev:worker     # just the Celery worker (resume parsing, evaluation runs)
 npm run dev:backend    # API + worker
@@ -70,7 +70,7 @@ npm run infra:up       # / infra:down   Postgres + Redis only
 npm run migrate        # / seed         database migrations / demo jobs
 ```
 
-Every `dev*` task depends on the root `infra:up` task in `turbo.json`, so one command is enough. Examples with overrides: `WEB_PORT=3010 npm run dev` (port 3000/8000 are often taken by other Docker projects), `API_URL=http://192.168.1.20:8010 npm run dev:mobile` (physical device; Android emulators automatically use `10.0.2.2`). The web app gets `NEXT_PUBLIC_API_URL` and the dev-only demo login from the same defaults; set `NEXT_PUBLIC_DEMO_AUTH=false` to hide it. Run the beat scheduler with `pnpm --filter @nextmove/api beat` if you want the daily demo-job refresh.
+Every `dev*` task depends on the root `infra:up` task in `turbo.json`, so one command is enough. The web app defaults to **http://localhost:3010** (3000 and 8000 are often taken by other local projects such as Gitea; override with e.g. `WEB_PORT=3005 npm run dev`), `API_URL=http://192.168.1.20:8010 npm run dev:mobile` (physical device; Android emulators automatically use `10.0.2.2`). The web app gets `NEXT_PUBLIC_API_URL` and the dev-only demo login from the same defaults; set `NEXT_PUBLIC_DEMO_AUTH=false` to hide it. Run the beat scheduler with `pnpm --filter @nextmove/api beat` if you want the daily demo-job refresh.
 
 Without Turborepo, the underlying commands are still `cd apps/api && uv run uvicorn app.main:app_factory --factory --reload --port 8010`, `uv run celery -A app.workers.celery_app worker -l info`, `cd apps/web && pnpm dev`, and `cd apps/mobile && flutter run`.
 
@@ -84,7 +84,7 @@ pnpm test && pnpm lint && pnpm typecheck     # every app via turbo (api, web, mo
 cd apps/api && uv run pytest                  # needs docker compose up; uses a separate nextmove_test database
 cd apps/web && pnpm test                      # Vitest + Testing Library
 cd apps/mobile && flutter test && flutter analyze
-npm run e2e                                   # full stack + real browser (Playwright). Set WEB_PORT if 3000 is taken
+npm run e2e                                   # full stack + real browser (Playwright). uses WEB_PORT, default 3010
 ```
 
 * The regular suites **never call Groq**: the key is blanked in tests and the LLM is a scripted fake.

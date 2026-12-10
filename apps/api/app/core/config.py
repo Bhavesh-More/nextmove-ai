@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     cross_encoder_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
     enable_rerank: bool = False
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:3010,http://localhost:3000"
     max_resume_size_mb: int = 10
     storage_dir: str = "./storage"
     # Development-only identity. NOT authentication; refused outside dev/test (see validator).
