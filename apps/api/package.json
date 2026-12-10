@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "dev": "uv run uvicorn app.main:app --reload --port 8000",
+    "dev": "uv run uvicorn app.main:app_factory --factory --reload --port 8000",
     "build": "uv build",
     "lint": "uv run ruff check .",
     "typecheck": "uv run mypy app",
