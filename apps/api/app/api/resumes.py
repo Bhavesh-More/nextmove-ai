@@ -62,11 +62,7 @@ async def upload_resume(
 @router.get("", response_model=ResumeList)
 async def list_resumes(user: CurrentUser, session: SessionDep) -> ResumeList:
     rows = (
-        (
-            await session.execute(
-                select(Resume).where(Resume.user_id == user.id).order_by(Resume.created_at.desc())
-            )
-        )
+        (await session.execute(select(Resume).where(Resume.user_id == user.id).order_by(Resume.created_at.desc())))
         .scalars()
         .all()
     )

@@ -9,9 +9,7 @@ async def test_database_connection(engine: AsyncEngine) -> None:
 
 async def test_pgvector_extension_enabled_by_migration(engine: AsyncEngine) -> None:
     async with engine.connect() as conn:
-        row = (
-            await conn.execute(text("SELECT extname FROM pg_extension WHERE extname='vector'"))
-        ).scalar_one_or_none()
+        row = (await conn.execute(text("SELECT extname FROM pg_extension WHERE extname='vector'"))).scalar_one_or_none()
     assert row == "vector"
 
 
@@ -24,11 +22,7 @@ async def test_pgvector_cosine_distance_works(engine: AsyncEngine) -> None:
 async def test_users_table_created_by_migration(engine: AsyncEngine) -> None:
     async with engine.connect() as conn:
         cols = (
-            (
-                await conn.execute(
-                    text("SELECT column_name FROM information_schema.columns WHERE table_name='users'")
-                )
-            )
+            (await conn.execute(text("SELECT column_name FROM information_schema.columns WHERE table_name='users'")))
             .scalars()
             .all()
         )

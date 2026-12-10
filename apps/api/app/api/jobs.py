@@ -20,6 +20,8 @@ from app.schemas.jobs import (
     SortOrder,
     WorkMode,
 )
+from app.schemas.matching import MatchOut
+from app.services.recommendations import RecommendationService
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -73,6 +75,21 @@ async def list_jobs(
 @router.post("/search", response_model=JobListResponse)
 async def search_jobs(request: Request, body: SearchRequest, _user: CurrentUser) -> JobListResponse:
     return await _run(request, body)
+
+
+@router.get("/{job_id}", response_model=JobDetail)
+async def _job_or_404(session: SessionDep, job_id: uuid.UUID) -> Job:
+    job = (await session.execute(select(Job).where(Job.id == job_id))).scalar_one_or_none()
+    if job is None:
+        raise AppError(404, "not_found", "Job not found")
+    return job
+
+
+@router.get("/{job_id}/match", response_model=MatchOut)
+async def get_job_match(request: Request, job_id: uuid.UUID, user: CurrentUser, session: SessionDep) -> MatchOut:
+    job = await _job_or_404(session, job_id)
+    svc: RecommendationService = request.app.state.recommendations
+    return await svc.match_job(user.id, job)
 
 
 @router.get("/{job_id}", response_model=JobDetail)

@@ -41,7 +41,9 @@ async def get_current_user(
         .values(email=email, display_name=email.split("@")[0])
         .on_conflict_do_nothing(index_elements=["email"])
     )
-    return (await session.execute(select(User).where(User.email == email))).scalar_one()
+    user = (await session.execute(select(User).where(User.email == email))).scalar_one()
+    await session.commit()  # other sessions (agent tools, services) must be able to see the user row
+    return user
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]

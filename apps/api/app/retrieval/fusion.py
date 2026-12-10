@@ -2,9 +2,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 
 
-def reciprocal_rank_fusion(
-    rankings: Mapping[str, Sequence[uuid.UUID]], k: int = 60
-) -> list[tuple[uuid.UUID, float]]:
+def reciprocal_rank_fusion(rankings: Mapping[str, Sequence[uuid.UUID]], k: int = 60) -> list[tuple[uuid.UUID, float]]:
     """Reciprocal Rank Fusion (Cormack et al., 2009): score(d) = sum_r 1 / (k + rank_r(d)).
 
     Rank-based, so it needs no score normalisation between BM25-style and cosine scores.

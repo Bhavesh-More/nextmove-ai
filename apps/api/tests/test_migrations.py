@@ -43,9 +43,7 @@ def test_downgrade_then_upgrade_roundtrip_on_scratch_database() -> None:
 async def test_schema_exists_after_roundtrip(engine: AsyncEngine) -> None:
     async with engine.connect() as conn:
         n = (
-            await conn.execute(
-                text("SELECT count(*) FROM information_schema.tables WHERE table_name='users'")
-            )
+            await conn.execute(text("SELECT count(*) FROM information_schema.tables WHERE table_name='users'"))
         ).scalar_one()
     assert n == 1
 

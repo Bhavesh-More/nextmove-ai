@@ -41,9 +41,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
-    op.execute(
-        "CREATE INDEX ix_job_embeddings_hnsw ON job_embeddings USING hnsw (embedding vector_cosine_ops)"
-    )
+    op.execute("CREATE INDEX ix_job_embeddings_hnsw ON job_embeddings USING hnsw (embedding vector_cosine_ops)")
 
 
 def downgrade() -> None:

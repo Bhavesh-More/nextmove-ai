@@ -36,9 +36,7 @@ async def test_readiness_ok_when_db_and_redis_up(client):
 
 
 async def test_readiness_503_when_database_down(migrated_db):
-    app = create_app(
-        Settings(database_url="postgresql+asyncpg://nextmove:nextmove@localhost:1/nope", app_env="test")
-    )
+    app = create_app(Settings(database_url="postgresql+asyncpg://nextmove:nextmove@localhost:1/nope", app_env="test"))
     async with app.router.lifespan_context(app):
         async with make_client(app) as c:
             r = await c.get("/health/ready")

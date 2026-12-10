@@ -121,9 +121,7 @@ def _normalize(raw: RawJob, now: datetime) -> dict[str, object]:
         "posted_at": _parse_dt(raw.posted_at),
     }
     hashable = {k: v for k, v in fields.items() if k != "posted_at"} | {"posted_at": str(fields["posted_at"])}
-    fields["content_hash"] = hashlib.sha256(
-        json.dumps(hashable, sort_keys=True, default=str).encode()
-    ).hexdigest()
+    fields["content_hash"] = hashlib.sha256(json.dumps(hashable, sort_keys=True, default=str).encode()).hexdigest()
     fields["_expired"] = expires is not None and expires <= now
     return fields
 
@@ -188,9 +186,7 @@ class IngestionService:
 
     @staticmethod
     async def _get_or_create_source(session: AsyncSession, info: SourceInfo) -> JobSource:
-        src = (
-            await session.execute(select(JobSource).where(JobSource.name == info.name))
-        ).scalar_one_or_none()
+        src = (await session.execute(select(JobSource).where(JobSource.name == info.name))).scalar_one_or_none()
         if src is None:
             src = JobSource(name=info.name, kind=info.kind, is_demo=info.is_demo, terms_note=info.terms_note)
             session.add(src)

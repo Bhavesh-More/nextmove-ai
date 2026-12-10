@@ -43,12 +43,8 @@ async def replace_profile(session: AsyncSession, user_id: uuid.UUID, data: Profi
     profile.certifications = data.certifications
     profile.projects = data.projects
     profile.skills = _dedupe_skills([s.name for s in data.skills], "user")
-    profile.experience = [
-        CandidateExperience(position=i, **e.model_dump()) for i, e in enumerate(data.experience)
-    ]
-    profile.education = [
-        CandidateEducation(position=i, **e.model_dump()) for i, e in enumerate(data.education)
-    ]
+    profile.experience = [CandidateExperience(position=i, **e.model_dump()) for i, e in enumerate(data.experience)]
+    profile.education = [CandidateEducation(position=i, **e.model_dump()) for i, e in enumerate(data.education)]
     await session.flush()
     await session.refresh(profile)
     return profile

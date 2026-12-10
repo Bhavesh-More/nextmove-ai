@@ -100,9 +100,7 @@ async def test_changed_listing_is_updated_in_place(svc) -> None:
     service, sf = svc
     src = source()
     await service.ingest(src, ListProvider([raw()]), now=T0)
-    report = await service.ingest(
-        src, ListProvider([raw(description="Requirements\n- Go\n- Docker")]), now=T0
-    )
+    report = await service.ingest(src, ListProvider([raw(description="Requirements\n- Go\n- Docker")]), now=T0)
     assert (report.created, report.updated) == (0, 1)
     assert len(report.changed_job_ids) == 1
     assert await count(sf, src.name) == 1
@@ -124,9 +122,7 @@ async def test_duplicate_url_within_batch_is_collapsed(svc) -> None:
 async def test_cross_source_duplicate_is_detected(svc) -> None:
     service, sf = svc
     s1, s2 = source(), source()
-    await service.ingest(
-        s1, ListProvider([raw("1", url=f"https://jobs.demo.test/{TOKEN['v']}/same")]), now=T0
-    )
+    await service.ingest(s1, ListProvider([raw("1", url=f"https://jobs.demo.test/{TOKEN['v']}/same")]), now=T0)
     report = await service.ingest(
         s2, ListProvider([raw("zz", url=f"https://jobs.demo.test/{TOKEN['v']}/same")]), now=T0
     )
@@ -140,9 +136,7 @@ async def test_same_company_title_location_different_url_is_duplicate(svc) -> No
     company = f"Dup{uuid.uuid4().hex[:6]}"
     report = await service.ingest(
         src,
-        ListProvider(
-            [raw("1", company=company), raw("2", company=company, url=f"https://other.test/{TOKEN['v']}/2")]
-        ),
+        ListProvider([raw("1", company=company), raw("2", company=company, url=f"https://other.test/{TOKEN['v']}/2")]),
         now=T0,
     )
     assert report.created == 1 and report.duplicates == 1

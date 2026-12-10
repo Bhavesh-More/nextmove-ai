@@ -18,9 +18,7 @@ def ingest_demo_jobs() -> dict[str, int]:
         try:
             factory = make_session_factory(engine)
             service = IngestionService(factory)
-            report = await service.ingest(
-                SourceInfo(name=DEMO_SOURCE_NAME, kind="json", is_demo=True), demo_provider()
-            )
+            report = await service.ingest(SourceInfo(name=DEMO_SOURCE_NAME, kind="json", is_demo=True), demo_provider())
             embedder = SentenceTransformerEmbedder(get_settings().embedding_model)
             embedded = await JobIndexer(factory, embedder).index_pending(report.changed_job_ids)
             return {

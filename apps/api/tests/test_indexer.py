@@ -68,9 +68,7 @@ async def test_embeddings_generated_once_then_only_for_changes(migrated_db) -> N
                 )
             ).scalar_one()
             row = (
-                await s.execute(
-                    select(JobEmbedding).join(Job).join(JobSource).where(JobSource.name == src.name)
-                )
+                await s.execute(select(JobEmbedding).join(Job).join(JobSource).where(JobSource.name == src.name))
             ).scalar_one()
         assert n == 1
         assert len(row.embedding) == 384 and row.model == "fake-counting"
@@ -89,9 +87,7 @@ async def test_expired_jobs_are_not_embedded(migrated_db) -> None:
         src = SourceInfo(name=f"idx-{token}", kind="json")
         await IngestionService(sf).ingest(src, ListProvider([r]))
         async with sf() as s:
-            ids = list(
-                (await s.execute(select(Job.id).join(JobSource).where(JobSource.name == src.name))).scalars()
-            )
+            ids = list((await s.execute(select(Job.id).join(JobSource).where(JobSource.name == src.name))).scalars())
         assert len(ids) == 1
         assert await JobIndexer(sf, emb).index_pending(ids) == 0
         assert emb.texts == []

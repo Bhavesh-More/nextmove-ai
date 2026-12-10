@@ -33,9 +33,7 @@ class AppError(Exception):
         self.details = details
 
 
-def error_response(
-    request: Request, status: int, code: str, message: str, details: Any = None
-) -> JSONResponse:
+def error_response(request: Request, status: int, code: str, message: str, details: Any = None) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None)
     body: dict[str, Any] = {"error": {"code": code, "message": message, "request_id": request_id}}
     if details is not None:

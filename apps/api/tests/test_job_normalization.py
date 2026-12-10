@@ -133,7 +133,5 @@ def test_canonical_url_strips_tracking_and_fragments() -> None:
 
 
 def test_dedupe_key_is_case_and_punctuation_insensitive() -> None:
-    assert dedupe_key("Acme, Inc.", "Backend Engineer", "Pune") == dedupe_key(
-        "acme inc", "backend  engineer", "pune"
-    )
+    assert dedupe_key("Acme, Inc.", "Backend Engineer", "Pune") == dedupe_key("acme inc", "backend  engineer", "pune")
     assert dedupe_key("Acme", "Backend Engineer", "Pune") != dedupe_key("Acme", "Backend Engineer", "Delhi")

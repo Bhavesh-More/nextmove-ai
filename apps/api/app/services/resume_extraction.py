@@ -117,9 +117,7 @@ def extract_structured(text: str) -> ParsedResume:
             continue
         m = _ENTRY.match(line)
         if m:
-            current = ParsedExperience(
-                title=m["first"].strip(), company=m["second"].strip(), dates=m["dates"]
-            )
+            current = ParsedExperience(title=m["first"].strip(), company=m["second"].strip(), dates=m["dates"])
             parsed.experience.append(current)
 
     for line in sections.get("education", []):
