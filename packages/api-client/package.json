@@ -1,0 +1,12 @@
+{
+  "name": "@nextmove/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "types": "./schema.d.ts",
+  "scripts": {
+    "generate": "cd ../../apps/api && PYTHONPATH=. uv run python scripts/export_openapi.py ../../packages/api-client/openapi.json && cd ../../packages/api-client && openapi-typescript openapi.json -o schema.d.ts",
+    "lint": "echo ok",
+    "typecheck": "echo ok",
+    "test": "echo ok"
+  }
+}

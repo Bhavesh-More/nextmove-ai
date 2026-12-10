@@ -1,0 +1,20 @@
+import type { components } from "@nextmove/api-client";
+
+type S = components["schemas"];
+export type JobListItem = S["JobListItem"];
+export type JobListResponse = S["JobListResponse"];
+export type JobDetail = S["JobDetail"];
+export type MatchOut = S["MatchOut"];
+export type RecommendationPage = S["RecommendationPage"];
+export type ProfileOut = S["ProfileOut"];
+export type ProfileIn = S["ProfileIn"];
+export type ResumeOut = S["ResumeOut"];
+export type ResumeList = S["ResumeList"];
+export type DraftOut = S["DraftOut"];
+export type PreferencesResponse = S["PreferencesResponse"];
+export type ThreadOut = S["ThreadOut"];
+export type ThreadDetail = S["ThreadDetail"];
+export type TurnOut = S["TurnOut"];
+export type RunBrief = S["RunBrief"];
+export type RunDetail = S["RunDetail"];
+export type SavedList = S["SavedList"];

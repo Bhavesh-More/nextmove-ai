@@ -68,3 +68,23 @@ async def test_rerank_unavailable_when_disabled_in_config(api: Api, demo_index) 
     r = await api.client_for(email()).post("/api/v1/jobs/search", json={"query": "python", "rerank": True})
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "rerank_unavailable"
+
+
+async def test_list_items_carry_match_score_for_the_user(api: Api, demo_index) -> None:
+    c = api.client_for(email())
+    await c.put("/api/v1/profile", json={"experience_level": "junior", "skills": [{"name": "Python"}, {"name": "FastAPI"}],
+                                         "experience": [], "education": [], "career_interests": ["backend engineer"]})  # fmt: skip
+    items = (await c.get("/api/v1/jobs", params={"q": "backend engineer python", "page_size": 10})).json()["items"]
+    assert all(isinstance(i["match_score"], int) and 0 <= i["match_score"] <= 100 for i in items)
+    assert all("excluded" in i for i in items)
+    assert len({i["match_score"] for i in items}) > 1  # actually computed per job, not a constant
+
+
+async def test_excluded_jobs_are_flagged_with_zero_score(api: Api, demo_index) -> None:
+    c = api.client_for(email())
+    await c.put(
+        "/api/v1/preferences", json={"preferences": [{"key": "excluded_companies", "value": ["Northwind Demo Labs"]}]}
+    )
+    items = (await c.get("/api/v1/jobs", params={"page_size": 50})).json()["items"]
+    hit = [i for i in items if i["company"] == "Northwind Demo Labs"]
+    assert hit and all(i["excluded"] is True and i["match_score"] == 0 for i in hit)

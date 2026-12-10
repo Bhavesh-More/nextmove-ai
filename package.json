@@ -11,6 +11,7 @@
     "test:monorepo": "node --test scripts/monorepo.test.mjs"
   },
   "devDependencies": {
+    "openapi-typescript": "^7.13.0",
     "turbo": "^2.5.0"
   }
 }

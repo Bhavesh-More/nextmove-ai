@@ -26,15 +26,20 @@ from app.services.recommendations import RecommendationService
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 
-async def _run(request: Request, req: SearchRequest) -> JobListResponse:
+async def _run(request: Request, req: SearchRequest, user_id: uuid.UUID) -> JobListResponse:
     service: SearchService = request.app.state.search
     if req.rerank and service.reranker is None:
         raise AppError(422, "rerank_unavailable", "Reranking is not enabled on this server")
     page: SearchPage = await service.search(req)
+    recs: RecommendationService = request.app.state.recommendations
+    matches = await recs.match_many(user_id, [h.job.id for h in page.items])
     return JobListResponse(
         items=[
-            JobListItem(**h.job.model_dump(), score=h.score, keyword_rank=h.keyword_rank,
-                        vector_rank=h.vector_rank)
+            JobListItem(
+                **h.job.model_dump(), score=h.score, keyword_rank=h.keyword_rank, vector_rank=h.vector_rank,
+                match_score=matches[h.job.id].overall_score if h.job.id in matches else None,
+                excluded=matches[h.job.id].excluded if h.job.id in matches else False,
+            )
             for h in page.items
         ],
         total=page.total, page=page.page, page_size=page.page_size, mode=page.mode,
@@ -45,7 +50,7 @@ async def _run(request: Request, req: SearchRequest) -> JobListResponse:
 @router.get("", response_model=JobListResponse)
 async def list_jobs(
     request: Request,
-    _user: CurrentUser,
+    user: CurrentUser,
     q: Annotated[str | None, Query(max_length=500)] = None,
     mode: SearchMode = "hybrid",
     sort: SortOrder = "relevance",
@@ -69,12 +74,12 @@ async def list_jobs(
             skills=skills or [], posted_within_days=posted_within_days,
         ),
     )  # fmt: skip
-    return await _run(request, req)
+    return await _run(request, req, user.id)
 
 
 @router.post("/search", response_model=JobListResponse)
-async def search_jobs(request: Request, body: SearchRequest, _user: CurrentUser) -> JobListResponse:
-    return await _run(request, body)
+async def search_jobs(request: Request, body: SearchRequest, user: CurrentUser) -> JobListResponse:
+    return await _run(request, body, user.id)
 
 
 @router.get("/{job_id}", response_model=JobDetail)

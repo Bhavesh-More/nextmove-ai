@@ -105,6 +105,8 @@ class SearchPage(BaseModel):
 
 class JobListItem(JobSummary):
     score: float
+    match_score: int | None = None
+    excluded: bool = False
     keyword_rank: int | None = None
     vector_rank: int | None = None
 

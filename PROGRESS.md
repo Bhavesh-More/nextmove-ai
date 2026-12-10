@@ -11,5 +11,6 @@
 - Task 9 done (260 tests). LangGraph tables are library-managed (excluded from alembic drift check). Agent init is non-fatal if PG is down (agent endpoints 503).
 - Task 10 done (278 tests).
 - Task 13 backend done (300 tests). Measured on dev DB: nDCG@10 keyword 0.76 vector 0.79 hybrid 0.84 recommender 0.90 (recommender advantage partly circular).
-- Next: Task 11 (web: Next.js; READ apps/web/node_modules/next/dist/docs first per AGENTS.md; Tailwind v4 tokens from DESIGN.md), then 12 (Flutter), 14, 15.
+- Task 11 done (web: 91 tests, build ok). Backend now also returns match_score on /jobs list. api-client types generated via `pnpm --filter @nextmove/api-client generate`.
+- Next: browser-verify web against live API (Playwright, Task 14 partial), then Task 12 Flutter, then 14, 15.
 - Note: host port 8000 is used by an unrelated docker project (bugaboo-api); NextMove API dev port is 8010.

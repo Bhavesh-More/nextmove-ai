@@ -89,6 +89,14 @@ class RecommendationService:
                 prefs,
             )
 
+    async def match_many(self, user_id: uuid.UUID, job_ids: list[uuid.UUID]) -> dict[uuid.UUID, MatchResult]:
+        cand, prefs = await self._context(user_id)
+        if not job_ids:
+            return {}
+        async with self._sf() as s:
+            jobs = (await s.execute(select(Job).where(Job.id.in_(job_ids)))).scalars().all()
+        return {j.id: score_match(cand, prefs, job_facts(j)) for j in jobs}
+
     async def match_job(self, user_id: uuid.UUID, job: Job) -> MatchOut:
         cand, prefs = await self._context(user_id)
         return to_match_out(job.id, score_match(cand, prefs, job_facts(job)))
