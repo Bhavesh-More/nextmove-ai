@@ -29,11 +29,15 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000"
     max_resume_size_mb: int = 10
     storage_dir: str = "./storage"
+    # Development-only identity. NOT authentication; refused outside dev/test (see validator).
+    demo_auth_enabled: bool = True
 
     @model_validator(mode="after")
     def _validate(self) -> "Settings":
         if not self.database_url.startswith("postgresql+asyncpg://"):
             raise ValueError("DATABASE_URL must use the postgresql+asyncpg:// scheme")
+        if self.demo_auth_enabled and self.app_env not in {"development", "test"}:
+            raise ValueError("demo auth must be disabled outside development (set DEMO_AUTH_ENABLED=false)")
         return self
 
     @property

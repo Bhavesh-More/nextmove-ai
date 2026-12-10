@@ -5,20 +5,30 @@ import redis.asyncio as redis
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health
+from app.api import health, profile, resumes
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.middleware import RequestContextMiddleware
 from app.database.session import make_engine, make_session_factory
+from app.services.queue import ResumeQueue
+from app.services.resume_processor import ResumeProcessor
+from app.services.storage import LocalFileStorage
 
 
-def create_app(settings: Settings | None = None, extra_routers: Sequence[APIRouter] = ()) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    extra_routers: Sequence[APIRouter] = (),
+    resume_queue: ResumeQueue | None = None,
+) -> FastAPI:
     settings = settings or get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.engine = make_engine(settings.database_url)
         app.state.session_factory = make_session_factory(app.state.engine)
+        app.state.storage = storage
+        app.state.resume_processor = ResumeProcessor(app.state.session_factory, storage)
+        app.state.resume_queue = resume_queue or _celery_queue()
         app.state.redis = redis.from_url(settings.redis_url, socket_connect_timeout=1)
         try:
             yield
@@ -26,6 +36,7 @@ def create_app(settings: Settings | None = None, extra_routers: Sequence[APIRout
             await app.state.redis.aclose()
             await app.state.engine.dispose()
 
+    storage = LocalFileStorage(settings.storage_dir)
     app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
 
@@ -41,6 +52,8 @@ def create_app(settings: Settings | None = None, extra_routers: Sequence[APIRout
     register_error_handlers(app)
 
     app.include_router(health.router)
+    app.include_router(profile.router, prefix=settings.api_v1_prefix)
+    app.include_router(resumes.router, prefix=settings.api_v1_prefix)
     for router in extra_routers:
         app.include_router(router)
     return app
@@ -48,3 +61,9 @@ def create_app(settings: Settings | None = None, extra_routers: Sequence[APIRout
 
 def app_factory() -> FastAPI:
     return create_app()
+
+
+def _celery_queue() -> ResumeQueue:
+    from app.workers.celery_app import CeleryResumeQueue
+
+    return CeleryResumeQueue()
