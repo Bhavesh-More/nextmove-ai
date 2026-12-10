@@ -5,11 +5,14 @@ import redis.asyncio as redis
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health, profile, resumes
+from app.api import health, jobs, profile, resumes
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.middleware import RequestContextMiddleware
 from app.database.session import make_engine, make_session_factory
+from app.retrieval.embeddings import Embedder, SentenceTransformerEmbedder
+from app.retrieval.rerank import CrossEncoderReranker
+from app.retrieval.search import SearchService
 from app.services.queue import ResumeQueue
 from app.services.resume_processor import ResumeProcessor
 from app.services.storage import LocalFileStorage
@@ -19,6 +22,7 @@ def create_app(
     settings: Settings | None = None,
     extra_routers: Sequence[APIRouter] = (),
     resume_queue: ResumeQueue | None = None,
+    embedder: Embedder | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -28,6 +32,9 @@ def create_app(
         app.state.session_factory = make_session_factory(app.state.engine)
         app.state.storage = storage
         app.state.resume_processor = ResumeProcessor(app.state.session_factory, storage)
+        app.state.embedder = embedder or SentenceTransformerEmbedder(settings.embedding_model)
+        reranker = CrossEncoderReranker(settings.cross_encoder_model) if settings.enable_rerank else None
+        app.state.search = SearchService(app.state.session_factory, app.state.embedder, reranker)
         app.state.resume_queue = resume_queue or _celery_queue()
         app.state.redis = redis.from_url(settings.redis_url, socket_connect_timeout=1)
         try:
@@ -54,6 +61,7 @@ def create_app(
     app.include_router(health.router)
     app.include_router(profile.router, prefix=settings.api_v1_prefix)
     app.include_router(resumes.router, prefix=settings.api_v1_prefix)
+    app.include_router(jobs.router, prefix=settings.api_v1_prefix)
     for router in extra_routers:
         app.include_router(router)
     return app

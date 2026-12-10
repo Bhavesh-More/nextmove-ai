@@ -1,51 +1,12 @@
 import uuid
-from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass, field
 from pathlib import Path
 
-import httpx
 import pytest
-from httpx import ASGITransport
 
 from app.core.config import Settings
 from app.main import create_app
+from tests.conftest import TEST_DB, Api
 from tests.helpers.pdfs import SAMPLE_RESUME_LINES, blank_pdf, make_pdf
-
-TEST_DB = "postgresql+asyncpg://nextmove:nextmove@localhost:5432/nextmove_test"
-
-
-@dataclass
-class FakeQueue:
-    enqueued: list[str] = field(default_factory=list)
-
-    def enqueue_resume_parse(self, resume_id: str) -> None:
-        self.enqueued.append(resume_id)
-
-
-@dataclass
-class Api:
-    app: object
-    queue: FakeQueue
-    client_for: Callable[[str | None], httpx.AsyncClient]
-
-
-@pytest.fixture
-async def api(migrated_db: str, tmp_path: Path) -> AsyncIterator[Api]:
-    queue = FakeQueue()
-    settings = Settings(database_url=TEST_DB, app_env="test", storage_dir=str(tmp_path), max_resume_size_mb=1)
-    app = create_app(settings, resume_queue=queue)
-    clients: list[httpx.AsyncClient] = []
-
-    def client_for(email: str | None) -> httpx.AsyncClient:
-        headers = {"X-Demo-User": email} if email else {}
-        c = httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=headers)
-        clients.append(c)
-        return c
-
-    async with app.router.lifespan_context(app):
-        yield Api(app, queue, client_for)
-    for c in clients:
-        await c.aclose()
 
 
 def email() -> str:

@@ -27,7 +27,7 @@ Endpoints per master spec, `/api/v1`, uniform error envelope, request IDs. OpenA
 | 3 | FastAPI foundation | done (18/18 pytest; live uvicorn /health/ready verified) |
 | 4 | Profile + resume | done (41/41 pytest; rule-based extractor, LLM extractor deferred to Task 8 by design; Celery task tested in eager mode, not against a live worker) |
 | 5 | Job ingestion | done (104/104 pytest; JSON+CSV providers, normalization, dedupe, expiry, 110 labelled demo jobs, celery task+beat; public employer feed provider NOT implemented, extension point only; embeddings hooked in Task 6 via changed_job_ids) |
-| 6 | Embeddings + hybrid retrieval | pending |
+| 6 | Embeddings + hybrid retrieval | done (146/146 pytest, ruff+mypy clean). Real MiniLM embeddings, pgvector HNSW, tsvector GIN, RRF, SQL hard filters, optional cross-encoder (off by default), /jobs endpoints. Benchmark on 8 paraphrased queries over 110 demo jobs: P@5 keyword 0.50, vector 0.675, hybrid 0.60 (hybrid did NOT beat vector here; small synthetic corpus) |
 | 7 | Recommendation scoring | pending |
 | 8 | Groq provider | pending |
 | 9 | LangGraph agent | pending |

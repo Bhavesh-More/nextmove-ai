@@ -1,11 +1,7 @@
 import json
-import uuid
 from pathlib import Path
 
-from app.database.session import make_engine, make_session_factory
-from app.ingestion.fixtures import DEMO_JOBS_PATH, demo_provider
-from app.ingestion.service import IngestionService, SourceInfo
-from tests.test_job_ingestion import TEST_DB
+from app.ingestion.fixtures import DEMO_JOBS_PATH
 
 
 def test_every_demo_job_is_labelled_and_fictional() -> None:
@@ -19,14 +15,8 @@ def test_every_demo_job_is_labelled_and_fictional() -> None:
     assert len({j["id"] for j in jobs}) == len(jobs)
 
 
-async def test_demo_fixtures_ingest_cleanly(migrated_db) -> None:
-    engine = make_engine(TEST_DB)
-    try:
-        service = IngestionService(make_session_factory(engine))
-        src = SourceInfo(name=f"demo-{uuid.uuid4().hex[:6]}", kind="json", is_demo=True)
-        report = await service.ingest(src, demo_provider())
-    finally:
-        await engine.dispose()
+async def test_demo_fixtures_ingest_cleanly(demo_index) -> None:
+    report = demo_index.ingest_report
     assert report.errors == []
     assert report.duplicates == 0
     assert report.created >= 100

@@ -12,11 +12,32 @@ def test_single_migration_head() -> None:
     assert len(heads) == 1
 
 
-@pytest.mark.usefixtures("migrated_db")
-def test_downgrade_then_upgrade_roundtrip() -> None:
-    cfg = alembic_config()
-    command.downgrade(cfg, "base")
-    command.upgrade(cfg, "head")
+def test_downgrade_then_upgrade_roundtrip_on_scratch_database() -> None:
+    """Runs on a throwaway database so the shared test DB (and its indexed demo data) is untouched."""
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from tests.conftest import TEST_DB_URL
+
+    scratch = TEST_DB_URL.rsplit("/", 1)[0] + "/nextmove_migration_scratch"
+
+    async def admin(sql: str) -> None:
+        eng = create_async_engine(TEST_DB_URL, isolation_level="AUTOCOMMIT")
+        async with eng.connect() as conn:
+            await conn.execute(text(sql))
+        await eng.dispose()
+
+    asyncio.run(admin("DROP DATABASE IF EXISTS nextmove_migration_scratch"))
+    asyncio.run(admin("CREATE DATABASE nextmove_migration_scratch"))
+    try:
+        cfg = alembic_config()
+        cfg.set_main_option("sqlalchemy.url", scratch)
+        command.upgrade(cfg, "head")
+        command.downgrade(cfg, "base")
+        command.upgrade(cfg, "head")
+    finally:
+        asyncio.run(admin("DROP DATABASE IF EXISTS nextmove_migration_scratch"))
 
 
 async def test_schema_exists_after_roundtrip(engine: AsyncEngine) -> None:
@@ -27,3 +48,8 @@ async def test_schema_exists_after_roundtrip(engine: AsyncEngine) -> None:
             )
         ).scalar_one()
     assert n == 1
+
+
+@pytest.mark.usefixtures("migrated_db")
+def test_models_and_migrations_have_no_drift() -> None:
+    command.check(alembic_config())  # raises if autogenerate would emit operations

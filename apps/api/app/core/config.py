@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     cross_encoder_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
+    enable_rerank: bool = False
     cors_origins: str = "http://localhost:3000"
     max_resume_size_mb: int = 10
     storage_dir: str = "./storage"
