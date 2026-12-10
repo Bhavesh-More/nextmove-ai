@@ -10,5 +10,6 @@
 - Task 8 done. Groq facts: gpt-oss-120b no parallel tool calls; structured outputs not combinable with tools; avoid logprobs/logit_bias/messages[].name. Decision: LangGraph agent will call own GroqClient adapter (not langchain-groq).
 - Task 9 done (260 tests). LangGraph tables are library-managed (excluded from alembic drift check). Agent init is non-fatal if PG is down (agent endpoints 503).
 - Task 10 done (278 tests).
-- Next: Task 13 backend (evaluation) BEFORE web/mobile so dashboards use real data; then Tasks 11, 12, 14, 15.
+- Task 13 backend done (300 tests). Measured on dev DB: nDCG@10 keyword 0.76 vector 0.79 hybrid 0.84 recommender 0.90 (recommender advantage partly circular).
+- Next: Task 11 (web: Next.js; READ apps/web/node_modules/next/dist/docs first per AGENTS.md; Tailwind v4 tokens from DESIGN.md), then 12 (Flutter), 14, 15.
 - Note: host port 8000 is used by an unrelated docker project (bugaboo-api); NextMove API dev port is 8010.

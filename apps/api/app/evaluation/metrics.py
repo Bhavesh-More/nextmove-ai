@@ -27,8 +27,17 @@ def _dcg(rels: Sequence[float]) -> float:
     return sum(r / math.log2(i + 2) for i, r in enumerate(rels))
 
 
-def ndcg_at_k(rels: Sequence[float], k: int, total_relevant: int | None = None) -> float:
-    """nDCG with linear gain. Unretrieved relevant items (binary gain 1) are added to the ideal list."""
+def ndcg_at_k(
+    rels: Sequence[float], k: int, total_relevant: int | None = None, ideal: Sequence[float] | None = None
+) -> float:
+    """nDCG with linear gain.
+
+    `ideal`: full list of judged gains for the query (preferred). Otherwise unretrieved relevant items
+    (binary gain 1) are added to the ideal list when `total_relevant` is given.
+    """
+    if ideal is not None:
+        idcg = _dcg(sorted(ideal, reverse=True)[:k])
+        return _dcg(rels[:k]) / idcg if idcg > 0 else 0.0
     ideal = sorted(rels, reverse=True)
     if total_relevant is not None:
         missing = max(0, total_relevant - sum(1 for r in rels if r > 0))

@@ -13,11 +13,13 @@ from psycopg_pool import AsyncConnectionPool
 from app.agents.context import Services
 from app.agents.service import AgentService
 from app.agents.tools import build_registry
-from app.api import agent, drafts, health, jobs, preferences, profile, recommendations, resumes, saved
+from app.api import agent, drafts, evaluations, health, jobs, preferences, profile, recommendations, resumes, saved
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.middleware import RequestContextMiddleware
 from app.database.session import make_engine, make_session_factory
+from app.evaluation.runner import EvaluationRunner
+from app.evaluation.service import EvaluationQueue, EvaluationService
 from app.llm.base import ChatModel
 from app.llm.groq import GroqClient
 from app.retrieval.embeddings import Embedder, SentenceTransformerEmbedder
@@ -38,6 +40,7 @@ def create_app(
     resume_queue: ResumeQueue | None = None,
     embedder: Embedder | None = None,
     llm: ChatModel | None = None,
+    eval_queue: EvaluationQueue | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -84,6 +87,15 @@ def create_app(
         except Exception:
             # The API must still boot (and report not-ready) when Postgres is down.
             logging.getLogger("nextmove").exception("agent checkpointer unavailable; agent endpoints disabled")
+        llm_configured = llm is not None or bool(settings.groq_api_key)
+        app.state.evaluation_service = EvaluationService(
+            app.state.session_factory,
+            EvaluationRunner(
+                app.state.session_factory, app.state.search, app.state.recommendations,
+                app.state.agent if llm_configured else None,
+            ),
+            eval_queue or _celery_eval_queue(),
+        )  # fmt: skip
         app.state.resume_queue = resume_queue or _celery_queue()
         app.state.redis = redis.from_url(settings.redis_url, socket_connect_timeout=1)
         try:
@@ -117,6 +129,7 @@ def create_app(
     app.include_router(saved.router, prefix=settings.api_v1_prefix)
     app.include_router(agent.router, prefix=settings.api_v1_prefix)
     app.include_router(drafts.router, prefix=settings.api_v1_prefix)
+    app.include_router(evaluations.router, prefix=settings.api_v1_prefix)
     for router in extra_routers:
         app.include_router(router)
     return app
@@ -130,3 +143,9 @@ def _celery_queue() -> ResumeQueue:
     from app.workers.celery_app import CeleryResumeQueue
 
     return CeleryResumeQueue()
+
+
+def _celery_eval_queue() -> EvaluationQueue:
+    from app.workers.celery_app import CeleryEvaluationQueue
+
+    return CeleryEvaluationQueue()

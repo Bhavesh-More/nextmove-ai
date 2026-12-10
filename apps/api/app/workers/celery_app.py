@@ -39,3 +39,8 @@ def parse_resume(resume_id: str) -> None:
 class CeleryResumeQueue:
     def enqueue_resume_parse(self, resume_id: str) -> None:
         parse_resume.delay(resume_id)
+
+
+class CeleryEvaluationQueue:
+    def enqueue_evaluation(self, run_id: str) -> None:
+        celery_app.send_task("evaluation.run", args=[run_id])

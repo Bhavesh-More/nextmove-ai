@@ -95,6 +95,11 @@ class RecommendationService:
 
     async def recommend(self, user_id: uuid.UUID, page: int, page_size: int) -> RecommendationPage:
         cand, prefs = await self._context(user_id)
+        return await self.recommend_facts(cand, prefs, page, page_size)
+
+    async def recommend_facts(
+        self, cand: CandidateFacts, prefs: PreferenceSet, page: int, page_size: int
+    ) -> RecommendationPage:
         terms = [*(prefs.preferred_roles or cand.interests), *sorted(cand.skills)[:8]]
         query = " ".join(terms) or None
         retrieval: dict[uuid.UUID, float] = {}

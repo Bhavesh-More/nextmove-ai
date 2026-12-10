@@ -34,3 +34,28 @@ def ingest_demo_jobs() -> dict[str, int]:
             await engine.dispose()
 
     return asyncio.run(run())
+
+
+@celery_app.task(name="evaluation.run")  # type: ignore[untyped-decorator]
+def run_evaluation(run_id: str) -> None:
+    """Batch evaluation (retrieval, explanation, fairness, memory, tool layer). Agent/LLM evaluation is CLI-only."""
+    import uuid
+
+    from app.evaluation.runner import EvaluationRunner
+    from app.evaluation.service import EvaluationService
+    from app.retrieval.search import SearchService
+    from app.services.preferences import PreferenceService
+    from app.services.recommendations import RecommendationService
+
+    async def run() -> None:
+        engine = make_engine()
+        try:
+            factory = make_session_factory(engine)
+            search = SearchService(factory, SentenceTransformerEmbedder(get_settings().embedding_model))
+            recs = RecommendationService(factory, search, PreferenceService(factory))
+            service = EvaluationService(factory, EvaluationRunner(factory, search, recs), queue=None)  # type: ignore[arg-type]
+            await service.execute(uuid.UUID(run_id))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())

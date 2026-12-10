@@ -1,0 +1,414 @@
+{
+ "version": "benchmark_v1",
+ "notice": "SYNTHETIC benchmark. Relevance labels are rule-derived (same family=3, adjacent=table, else 0) from generated demo jobs. Nothing here is human-reviewed.",
+ "grades": {
+  "same_family": 3,
+  "adjacent": "see adjacency",
+  "other": 0
+ },
+ "adjacency": {
+  "backend": {
+   "fullstack": 2,
+   "data_engineer": 1,
+   "devops": 1,
+   "genai": 1
+  },
+  "frontend": {
+   "fullstack": 2,
+   "mobile": 1,
+   "designer": 1
+  },
+  "fullstack": {
+   "backend": 2,
+   "frontend": 2,
+   "mobile": 1
+  },
+  "data_analyst": {
+   "data_engineer": 2,
+   "ml": 1
+  },
+  "data_engineer": {
+   "data_analyst": 2,
+   "backend": 1,
+   "ml": 1
+  },
+  "ml": {
+   "genai": 2,
+   "data_engineer": 1,
+   "data_analyst": 1
+  },
+  "genai": {
+   "ml": 2,
+   "backend": 1
+  },
+  "devops": {
+   "backend": 1,
+   "qa": 1
+  },
+  "mobile": {
+   "frontend": 1,
+   "fullstack": 1
+  },
+  "qa": {
+   "backend": 1,
+   "devops": 1
+  },
+  "designer": {
+   "frontend": 1
+  }
+ },
+ "personas": [
+  {
+   "id": "backend-title",
+   "family": "backend",
+   "headline": "Aspiring Backend Engineer",
+   "experience_level": "junior",
+   "skills": [
+    "python",
+    "fastapi",
+    "postgresql",
+    "docker"
+   ],
+   "interests": [
+    "backend engineer"
+   ],
+   "query": "Backend Engineer python fastapi postgresql"
+  },
+  {
+   "id": "backend-intent",
+   "family": "backend",
+   "headline": "Aspiring Backend Engineer",
+   "experience_level": "entry",
+   "skills": [
+    "python",
+    "fastapi",
+    "postgresql",
+    "docker"
+   ],
+   "interests": [
+    "backend engineer"
+   ],
+   "query": "design the server-side services and APIs behind a product"
+  },
+  {
+   "id": "frontend-title",
+   "family": "frontend",
+   "headline": "Aspiring Frontend Engineer",
+   "experience_level": "junior",
+   "skills": [
+    "react",
+    "typescript",
+    "javascript",
+    "css"
+   ],
+   "interests": [
+    "frontend engineer"
+   ],
+   "query": "Frontend Engineer react typescript javascript"
+  },
+  {
+   "id": "frontend-intent",
+   "family": "frontend",
+   "headline": "Aspiring Frontend Engineer",
+   "experience_level": "entry",
+   "skills": [
+    "react",
+    "typescript",
+    "javascript",
+    "css"
+   ],
+   "interests": [
+    "frontend engineer"
+   ],
+   "query": "make websites look great and respond quickly in the browser"
+  },
+  {
+   "id": "fullstack-title",
+   "family": "fullstack",
+   "headline": "Aspiring Full Stack Engineer",
+   "experience_level": "junior",
+   "skills": [
+    "javascript",
+    "node.js",
+    "react",
+    "sql"
+   ],
+   "interests": [
+    "full stack engineer"
+   ],
+   "query": "Full Stack Engineer javascript node.js react"
+  },
+  {
+   "id": "fullstack-intent",
+   "family": "fullstack",
+   "headline": "Aspiring Full Stack Engineer",
+   "experience_level": "entry",
+   "skills": [
+    "javascript",
+    "node.js",
+    "react",
+    "sql"
+   ],
+   "interests": [
+    "full stack engineer"
+   ],
+   "query": "own features from the database to the browser screen"
+  },
+  {
+   "id": "data_analyst-title",
+   "family": "data_analyst",
+   "headline": "Aspiring Data Analyst",
+   "experience_level": "junior",
+   "skills": [
+    "sql",
+    "excel",
+    "statistics",
+    "python"
+   ],
+   "interests": [
+    "data analyst"
+   ],
+   "query": "Data Analyst sql excel statistics"
+  },
+  {
+   "id": "data_analyst-intent",
+   "family": "data_analyst",
+   "headline": "Aspiring Data Analyst",
+   "experience_level": "entry",
+   "skills": [
+    "sql",
+    "excel",
+    "statistics",
+    "python"
+   ],
+   "interests": [
+    "data analyst"
+   ],
+   "query": "turn numbers into charts that executives understand"
+  },
+  {
+   "id": "data_engineer-title",
+   "family": "data_engineer",
+   "headline": "Aspiring Data Engineer",
+   "experience_level": "junior",
+   "skills": [
+    "python",
+    "sql",
+    "airflow",
+    "spark"
+   ],
+   "interests": [
+    "data engineer"
+   ],
+   "query": "Data Engineer python sql airflow"
+  },
+  {
+   "id": "data_engineer-intent",
+   "family": "data_engineer",
+   "headline": "Aspiring Data Engineer",
+   "experience_level": "entry",
+   "skills": [
+    "python",
+    "sql",
+    "airflow",
+    "spark"
+   ],
+   "interests": [
+    "data engineer"
+   ],
+   "query": "build pipelines that move and clean company data"
+  },
+  {
+   "id": "ml-title",
+   "family": "ml",
+   "headline": "Aspiring Machine Learning Engineer",
+   "experience_level": "junior",
+   "skills": [
+    "python",
+    "machine learning",
+    "pytorch",
+    "pandas"
+   ],
+   "interests": [
+    "machine learning engineer"
+   ],
+   "query": "Machine Learning Engineer python machine learning pytorch"
+  },
+  {
+   "id": "ml-intent",
+   "family": "ml",
+   "headline": "Aspiring Machine Learning Engineer",
+   "experience_level": "entry",
+   "skills": [
+    "python",
+    "machine learning",
+    "pytorch",
+    "pandas"
+   ],
+   "interests": [
+    "machine learning engineer"
+   ],
+   "query": "teach computers to predict outcomes from data"
+  },
+  {
+   "id": "genai-title",
+   "family": "genai",
+   "headline": "Aspiring Generative AI Engineer",
+   "experience_level": "junior",
+   "skills": [
+    "python",
+    "llm",
+    "langchain",
+    "fastapi"
+   ],
+   "interests": [
+    "generative ai engineer"
+   ],
+   "query": "Generative AI Engineer python llm langchain"
+  },
+  {
+   "id": "genai-intent",
+   "family": "genai",
+   "headline": "Aspiring Generative AI Engineer",
+   "experience_level": "entry",
+   "skills": [
+    "python",
+    "llm",
+    "langchain",
+    "fastapi"
+   ],
+   "interests": [
+    "generative ai engineer"
+   ],
+   "query": "create chat assistants using large language models"
+  },
+  {
+   "id": "devops-title",
+   "family": "devops",
+   "headline": "Aspiring DevOps Engineer",
+   "experience_level": "junior",
+   "skills": [
+    "docker",
+    "kubernetes",
+    "linux",
+    "aws"
+   ],
+   "interests": [
+    "devops engineer"
+   ],
+   "query": "DevOps Engineer docker kubernetes linux"
+  },
+  {
+   "id": "devops-intent",
+   "family": "devops",
+   "headline": "Aspiring DevOps Engineer",
+   "experience_level": "entry",
+   "skills": [
+    "docker",
+    "kubernetes",
+    "linux",
+    "aws"
+   ],
+   "interests": [
+    "devops engineer"
+   ],
+   "query": "keep servers running smoothly and automate our releases"
+  },
+  {
+   "id": "mobile-title",
+   "family": "mobile",
+   "headline": "Aspiring Mobile App Developer",
+   "experience_level": "junior",
+   "skills": [
+    "flutter",
+    "dart",
+    "rest",
+    "android"
+   ],
+   "interests": [
+    "mobile app developer"
+   ],
+   "query": "Mobile App Developer flutter dart rest"
+  },
+  {
+   "id": "mobile-intent",
+   "family": "mobile",
+   "headline": "Aspiring Mobile App Developer",
+   "experience_level": "entry",
+   "skills": [
+    "flutter",
+    "dart",
+    "rest",
+    "android"
+   ],
+   "interests": [
+    "mobile app developer"
+   ],
+   "query": "build apps people install on their phones"
+  },
+  {
+   "id": "qa-title",
+   "family": "qa",
+   "headline": "Aspiring QA Engineer",
+   "experience_level": "junior",
+   "skills": [
+    "testing",
+    "python",
+    "sql",
+    "agile"
+   ],
+   "interests": [
+    "qa engineer"
+   ],
+   "query": "QA Engineer testing python sql"
+  },
+  {
+   "id": "qa-intent",
+   "family": "qa",
+   "headline": "Aspiring QA Engineer",
+   "experience_level": "entry",
+   "skills": [
+    "testing",
+    "python",
+    "sql",
+    "agile"
+   ],
+   "interests": [
+    "qa engineer"
+   ],
+   "query": "check that software works before customers see it"
+  },
+  {
+   "id": "designer-title",
+   "family": "designer",
+   "headline": "Aspiring Product Designer",
+   "experience_level": "junior",
+   "skills": [
+    "figma",
+    "ui/ux",
+    "css",
+    "communication"
+   ],
+   "interests": [
+    "product designer"
+   ],
+   "query": "Product Designer figma ui/ux css"
+  },
+  {
+   "id": "designer-intent",
+   "family": "designer",
+   "headline": "Aspiring Product Designer",
+   "experience_level": "entry",
+   "skills": [
+    "figma",
+    "ui/ux",
+    "css",
+    "communication"
+   ],
+   "interests": [
+    "product designer"
+   ],
+   "query": "design intuitive screens and research how users behave"
+  }
+ ]
+}

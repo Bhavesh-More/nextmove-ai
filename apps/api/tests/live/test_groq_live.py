@@ -19,7 +19,12 @@ pytestmark = [
 
 def live_client() -> GroqClient:
     s = Settings()
-    return GroqClient(api_key=s.groq_api_key, base_url=s.groq_base_url, model=s.groq_model)
+    from dotenv import dotenv_values
+
+    from app.core.config import REPO_ROOT
+
+    key = dotenv_values(REPO_ROOT / ".env").get("GROQ_API_KEY") or os.environ.get("GROQ_API_KEY", "")
+    return GroqClient(api_key=key, base_url=s.groq_base_url, model=s.groq_model)
 
 
 async def test_live_chat_roundtrip() -> None:

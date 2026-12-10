@@ -34,7 +34,7 @@ Endpoints per master spec, `/api/v1`, uniform error envelope, request IDs. OpenA
 | 10 | Resume tailoring | done (278 pytest pass). Evidence validator rejects invented numbers/skills/proper nouns/overlong text; drafts with per-change accept/reject; export applies ONLY accepted changes (md/txt), original never modified; agent tool added. Verified with scripted LLM only; real-model rewrite quality unverified. PDF export not implemented |
 | 11 | Web app | pending |
 | 12 | Flutter app | pending |
-| 13 | Evaluation | pending |
+| 13 | Evaluation | backend done (300 pytest pass): synthetic benchmark_v1 (22 personas x 110 demo jobs = 2420 RULE-DERIVED pairs, 0 human-reviewed, so the 200-manual-pairs target is NOT met), P@K/R@K/MRR/nDCG, 4 methods, explanation/fairness-regression/memory/tool-layer metrics, persisted runs + API + CLI. Agent tool-selection/completion are harness-tested with a scripted model only; real numbers need `python -m app.evaluation.cli --agent` (billable). Dashboard UI pending with Task 11 |
 | 14 | Integration/E2E | pending |
 | 15 | Production review | pending |
 

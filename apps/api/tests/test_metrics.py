@@ -33,3 +33,10 @@ def test_ndcg_known_values() -> None:
 
 def test_ndcg_penalises_unretrieved_relevant_items() -> None:
     assert ndcg_at_k([1, 0, 0], 3, total_relevant=3) < 1.0
+
+
+def test_ndcg_with_explicit_ideal_list() -> None:
+    # retrieved [1,0,2], judged universe contains grades [3,2,1,0,0]
+    dcg = 1 / math.log2(2) + 0 + 2 / math.log2(4)
+    idcg = 3 / math.log2(2) + 2 / math.log2(3) + 1 / math.log2(4)
+    assert ndcg_at_k([1, 0, 2], 3, ideal=[3, 2, 1, 0, 0]) == pytest.approx(dcg / idcg)

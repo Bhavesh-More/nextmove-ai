@@ -73,6 +73,13 @@ def to_preference_set(prefs: dict[str, CareerPreference]) -> PreferenceSet:
     )
 
 
+def should_apply(existing_explicit: bool | None, new_explicit: bool) -> tuple[bool, str | None]:
+    """Conflict rule: explicit beats inferred; otherwise the newest write wins."""
+    if existing_explicit and not new_explicit:
+        return False, "An explicit user-stated preference takes priority over inferred ones"
+    return True, None
+
+
 class PreferenceService:
     """Structured career memory. Rules: explicit > inferred; among equals the newest write wins."""
 
@@ -115,8 +122,9 @@ class PreferenceService:
                 s.add(row)
                 await s.commit()
                 return ApplyResult(True, None, row)
-            if row.explicit and not explicit:
-                return ApplyResult(False, "An explicit user-stated preference takes priority over inferred ones", row)
+            allowed, reason = should_apply(row.explicit, explicit)
+            if not allowed:
+                return ApplyResult(False, reason, row)
             row.value = value
             row.explicit = explicit
             row.source = source
