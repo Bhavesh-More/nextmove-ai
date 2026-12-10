@@ -23,7 +23,7 @@ Endpoints per master spec, `/api/v1`, uniform error envelope, request IDs. OpenA
 |---|------|--------|
 | 0 | Recon + plan | done |
 | 1 | Monorepo foundation | done (monorepo.test.mjs 6/6; web+mobile lint+typecheck green) |
-| 2 | DB + infra (compose, migrations) | pending |
+| 2 | DB + infra (compose, migrations) | done (pytest 8/8: db conn, pgvector, migration roundtrip, redis; ruff+mypy clean). Readiness endpoint tested in Task 3 |
 | 3 | FastAPI foundation | pending |
 | 4 | Profile + resume | pending |
 | 5 | Job ingestion | pending |
