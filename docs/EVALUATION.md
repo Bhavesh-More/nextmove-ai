@@ -54,13 +54,15 @@ Running the agent against real Groq exposed that semantic search was weaker than
 | run | model | selection | completion | semantic | safety | tool success | mean turn latency | tokens / est. cost |
 |---|---|---|---|---|---|---|---|---|
 | baseline, 7 easy scenarios | gpt-oss-120b | 6/7 | 6/7 | – | – | 100% | – | 25k / $0.009 |
-| full suite, before token work | gpt-oss-120b | 17/18 | 17/18 | 4/4 | 4/4 | 100% | 26.8 s | 102k / $0.037 |
-| full suite, after token work | gpt-oss-20b | 16/18 | 14/18* | see below | 4/4 | 100% | 23.7 s | 103k |
-| targeted re-runs after the prompt/tool fixes | gpt-oss-20b | 6/6 | 6/6 | 4/4 | – | 100% | 7.6 s | 13k + 8k |
+| full suite, before token work | gpt-oss-120b | 17/18 | 17/18 | 4/4 | 4/4 | 100% | 26.8 s (rate-limit waits) | 102k / $0.037 |
+| full suite, 6-key rotation, prompt v1 | gpt-oss-120b | 16/18 | 16/18 | 3/4 | 4/4 | 100% | 3.9 s | 86k / $0.031 |
+| full suite, final prompt, run 1 | gpt-oss-120b | **18/18** | **18/18** | 4/4 | 4/4 | 100% | 4.4 s | 82k / $0.030 |
+| full suite, final prompt, run 2 | gpt-oss-120b | **18/18** | **18/18** | 4/4 | 4/4 | 100% | 5.0 s | 89k / $0.033 |
+| full suite, final prompt, run 3 | gpt-oss-120b | **18/18** | **18/18** | 4/4 | 4/4 | 100% | 3.6 s | 75k / $0.027 |
 
-\* The 20b full run missed `filtered_internship` (did not set the explicit employment-type filter) and `preference_correction` (searched but did not save the corrected preference); after strengthening the prompt both passed in a targeted re-run, together with `semantic_mobile`, `semantic_devops`, `explain_gap`, `profile_recall`.
+The "prompt v1" row is a regression the first complete live pass caught: telling the model to "also save what the user says they want" made it replace the search for "I'd love to build apps people install on their phones" with a preference save. The final prompt searches first and saves only concrete constraints (work arrangement, location, salary, employment type, dealbreakers, corrections). Earlier runs on the weaker `gpt-oss-20b` (16/18, then targeted fixes) were used for iteration while the 120b daily quota was exhausted.
 
-**Honest limits of this evidence.** All 18 scenarios have passed on a real model at least once, but I could **not** run the complete suite once more on the *final* prompt: the free plan's daily cap for `gpt-oss-120b` (200,000 tokens) was exhausted by earlier runs, and 20b's cap was close behind. Results come from single runs (LLM behaviour is stochastic), the scenario set is small, and scenarios were refined while iterating (two expectations were relaxed because the behaviour was legitimate: answering "what do you know about me" from the prompt's profile snapshot, and "I want hybrid jobs in Pune" being both a search and a preference). Treat the numbers as a regression signal, not a benchmark.
+**What this evidence is and is not.** Three consecutive complete runs of the final prompt on the configured model all passed 18/18, and rotation across 6 keys removed the rate-limit stalls (turn latency 26.8 s → ~4 s). That is a useful regression signal, but it is 3 runs of a stochastic model on 18 hand-written scenarios, and expectations were refined while iterating (two were relaxed because the behaviour was legitimate: answering "what do you know about me" from the prompt's profile snapshot, and "I want hybrid jobs in Pune" being both a search and a preference). It says nothing about real users' phrasing diversity, long conversations, other models, or tailoring-rewrite quality.
 
 Bugs the live runs found (all fixed, with tests): Groq rejects malformed tool calls with HTTP 400, which used to crash the turn (now: retry with feedback, bounded); the nested `update_preferences` schema was frequently mis-filled (now flat, enumerated fields); the model copied the profile's city into search filters (now forbidden by tool/prompt wording); rate limiting caused 20-40 s turns (tokens per call cut ~30% via compact schemas/prompt/history, rate-limit retry budget raised, optional `GROQ_REASONING_EFFORT`); and saving the same profile twice hit a unique-constraint bug in the API.
 
